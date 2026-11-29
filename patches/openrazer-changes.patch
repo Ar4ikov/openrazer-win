@@ -1,7 +1,7 @@
 From 2cdac55c30f1dd8eedf8b3f38f82dfea879ffda9 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 19:14:12 +0000
-Subject: [PATCH 01/13] Studio: devices and batteries in the tray, tray names,
+Subject: [PATCH 01/14] Studio: devices and batteries in the tray, tray names,
  low-battery warning
 
 The tray icon's tooltip lists each device on its own line with its
@@ -352,7 +352,7 @@ index 5aa8445..e6b35c4 100644
 From 9d696b3d591c7ce7b09ae0d4f6a9baa44c15fb94 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:18:33 +0000
-Subject: [PATCH 02/13] Studio: a visible low-battery warning
+Subject: [PATCH 02/14] Studio: a visible low-battery warning
 
 The notification was asked for in the same call that added its icon,
 which Windows often answers with the icon alone. It now follows the
@@ -596,7 +596,7 @@ index e6b35c4..084c027 100644
 From 9dfd73247258484991476b8756c1671fe0e01711 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:38:19 +0000
-Subject: [PATCH 03/13] Studio: the low-battery window in Studio's look
+Subject: [PATCH 03/14] Studio: the low-battery window in Studio's look
 
 Near-black (NAV) with a thin border and a Razer-green edge down the left,
 the battery glyph in green, "LOW BATTERY" in small letter-spaced
@@ -715,7 +715,7 @@ index ea8ac30..3da4d7e 100644
 From 64bba954d448e0e34fddbcfc8cb4e346b8375fa2 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:51:48 +0000
-Subject: [PATCH 04/13] Studio: a one-line low-battery window; the Windows
+Subject: [PATCH 04/14] Studio: a one-line low-battery window; the Windows
  notification optional
 
 The warning window shrinks to one line (300 x 44): the green edge, the
@@ -888,7 +888,7 @@ index 084c027..aa5b756 100644
 From f3a1240c7096a129e352c70c00c19bf74c75f216 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Thu, 26 Nov 2026 09:06:06 +0000
-Subject: [PATCH 05/13] Studio: the tray keeps a device's last battery while it
+Subject: [PATCH 05/14] Studio: the tray keeps a device's last battery while it
  is offline
 
 The tray showed a device's battery only while a reading was in the
@@ -1034,7 +1034,7 @@ index f4a9551..a82dbf2 100644
 From 0ad6717cba9c795f5904eb3a98381ed7be79dfa3 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Thu, 26 Nov 2026 09:11:30 +0000
-Subject: [PATCH 06/13] Studio: show or hide a device in the tray, and forget
+Subject: [PATCH 06/14] Studio: show or hide a device in the tray, and forget
  an offline one
 
 Settings > System tray gets a switch per device, connected or offline,
@@ -1203,7 +1203,7 @@ index aa5b756..afe358b 100644
 From a3a1666f3a7a3dcd9b26ee2757e7a3291a713609 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 10:01:50 +0000
-Subject: [PATCH 07/13] Studio: remember when each device was last charged
+Subject: [PATCH 07/14] Studio: remember when each device was last charged
 
 Studio records, per device, the highest charge of its last charge and
 the day (local time), in settings.json: a charge is seen when the device
@@ -1410,7 +1410,7 @@ index 22a1426..0ef3718 100644
 From 23efd9592fa84ef2343c25bd2baf2d96644d6a72 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 13:06:47 +0000
-Subject: [PATCH 08/13] Studio: preliminary and final charge level, shown in
+Subject: [PATCH 08/14] Studio: preliminary and final charge level, shown in
  the device header
 
 Readings while charging are no longer the level: the first reading at
@@ -1589,7 +1589,7 @@ index 0ef3718..51f6a6e 100644
 From 5f62540fa6a064c57580d1bac7ffe02e9d17884f Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 16:38:23 +0000
-Subject: [PATCH 09/13] Studio: a click on the tray icon also puts the window
+Subject: [PATCH 09/14] Studio: a click on the tray icon also puts the window
  back in the tray
 
 The tray icon's left click always showed the window. It now toggles:
@@ -1683,7 +1683,7 @@ index ee4e3bc..68579e3 100644
 From 2d6bf37257415eced5a7ab1831996076a9250375 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Sun, 29 Nov 2026 16:03:25 +0000
-Subject: [PATCH 10/13] Studio: a charge seen without a charging flag needs a
+Subject: [PATCH 10/14] Studio: a charge seen without a charging flag needs a
  5-point rise
 
 A reading 3 points above the lowest since the last charge counted as a
@@ -1734,7 +1734,7 @@ index 94d5b8c..bb74ab2 100644
 From 91e98d639177c4455736411a2856fdd9996c0e4e Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Sun, 29 Nov 2026 16:07:16 +0000
-Subject: [PATCH 11/13] Studio: a 0% battery reading is no reading
+Subject: [PATCH 11/14] Studio: a 0% battery reading is no reading
 
 The battery level is the mouse's raw charge byte; while the receiver
 can't reach the mouse (asleep, or still connecting as Studio starts) it
@@ -1788,7 +1788,7 @@ index 68579e3..f1f2224 100644
 From ceea5a41b512bac13a9acb911ac61ae3f00f9b20 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Sun, 29 Nov 2026 16:09:07 +0000
-Subject: [PATCH 12/13] Studio: back to a 3-point rise for a charge seen
+Subject: [PATCH 12/14] Studio: back to a 3-point rise for a charge seen
  without a charging flag
 
 The false charges came from 0% readings while the mouse wasn't
@@ -1825,7 +1825,7 @@ index 989dfbf..6248c3f 100644
 From 2ecf2534df93c889184fec05ddfcdd8c77ae8e3e Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Sun, 29 Nov 2026 16:20:16 +0000
-Subject: [PATCH 13/13] Know a device again when it didn't answer for its
+Subject: [PATCH 13/14] Know a device again when it didn't answer for its
  serial
 
 A device that doesn't answer when its serial is first asked for (a
@@ -2106,6 +2106,117 @@ index dc16cef..d553cfb 100644
 +    assert not real.startswith('RZ'), 'the real serial once the device answers'
 +    assert device.serial == real
 +    device.close()
+-- 
+2.43.0
+
+From f9dd09eebb4a22d254a03a0d2ee3255f6fb226cb Mon Sep 17 00:00:00 2001
+From: openrazer-win contributor <contributor@localhost>
+Date: Sun, 29 Nov 2026 21:47:52 +0000
+Subject: [PATCH 14/14] Studio: a rise without a charging report must be 6
+ points and last an hour
+
+As in OpenLogi. A device that reports charging keeps the 20-second
+preliminary and 10-minute final levels. Without a charging report, a
+reading at least 6 points above the lowest since the last charge counts
+only if it still stands an hour later (the first reading after that is
+recorded as final); falling back below first means it was a rested
+battery's rebound after switching back on. A charging report during that
+hour takes over.
+---
+ studio/app/src/settings.rs | 52 ++++++++++++++++++++++++++++----------
+ 1 file changed, 39 insertions(+), 13 deletions(-)
+
+diff --git a/studio/app/src/settings.rs b/studio/app/src/settings.rs
+index 9c631d6..37d28fa 100644
+--- a/studio/app/src/settings.rs
++++ b/studio/app/src/settings.rs
+@@ -72,13 +72,18 @@ pub struct Settings {
+ }
+ 
+ /// When a device was last charged: the level it settled at, and the day.
+-/// A charge is seen when the device reports charging, or when a reading is at
+-/// least 3 points above the lowest since the last charge (a gauge's wobble
+-/// isn't one). Readings while charging are not the level; the first
+-/// reading at least 20 seconds after charging stopped is recorded as
+-/// preliminary, the first at least 10 minutes after replaces it as final.
+-/// Charging again restarts both. A charge to less than full counts; the next
+-/// charge replaces the record.
++///
++/// - The device reports charging: readings while it charges are not the
++///   level; the first reading at least 20 seconds after charging stopped is
++///   recorded as preliminary, the first at least 10 minutes after replaces it
++///   as final. Charging again restarts both.
++/// - Without a charging report, a reading at least [`Charge::RISE`] points
++///   above the lowest since the last charge counts only if it still stands an
++///   hour later (a rested battery reads a little higher when switched back
++///   on): the first reading after the hour is recorded as final; falling back
++///   below first means it was no charge. A charging report meanwhile takes over.
++///
++/// A charge to less than full counts; the next charge replaces the record.
+ #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(default)]
+ pub struct Charge {
+@@ -92,16 +97,19 @@ pub struct Charge {
+     seen: bool,
+     /// The day of a charge whose level is still settling; empty when none.
+     pending: String,
+-    /// When it stopped charging, seconds since the Unix epoch; 0 while it
+-    /// charges or when nothing is settling.
++    /// When it stopped charging, or when the rise was first seen, in seconds
++    /// since the Unix epoch; 0 while it charges or when nothing settles.
+     settling_since: u64,
+     preliminary_taken: bool,
++    /// Whether the settling charge is a rise seen without a charging report.
++    rise: bool,
+ }
+ 
+ impl Charge {
+-    /// Points above the lowest reading since the last charge that count as
+-    /// a charge when the device doesn't report charging.
+-    pub const RISE: u8 = 3;
++    /// Points above the low that count as a charge without a charging report.
++    pub const RISE: u8 = 6;
++    /// Seconds such a rise must stand before it counts.
++    pub const RISE_WAIT_SECS: u64 = 60 * 60;
+     /// Seconds after charging stopped for the preliminary level.
+     pub const PRELIMINARY_SECS: u64 = 20;
+     /// Seconds after charging stopped for the final level.
+@@ -121,16 +129,34 @@ impl Charge {
+             self.pending = today.to_owned();
+             self.settling_since = 0;
+             self.preliminary_taken = false;
++            self.rise = false;
+         } else if self.pending.is_empty() && percent >= self.low.saturating_add(Self::RISE) {
++            // Higher without a charging report: a charge only if it lasts.
+             self.pending = today.to_owned();
+             self.settling_since = now.max(1);
+             self.preliminary_taken = false;
++            self.rise = true;
+         } else if !self.pending.is_empty() {
+             if self.settling_since == 0 {
+                 self.settling_since = now.max(1);
+             }
+             let waited = now.saturating_sub(self.settling_since);
+-            if waited >= Self::FINAL_SECS {
++            if self.rise {
++                if percent < self.low.saturating_add(Self::RISE) {
++                    // Fell back: a rested battery's rebound, not a charge.
++                    self.pending.clear();
++                    self.settling_since = 0;
++                    self.rise = false;
++                    self.low = self.low.min(percent);
++                } else if waited >= Self::RISE_WAIT_SECS {
++                    self.percent = percent;
++                    self.date = std::mem::take(&mut self.pending);
++                    self.preliminary = false;
++                    self.settling_since = 0;
++                    self.rise = false;
++                    self.low = percent;
++                }
++            } else if waited >= Self::FINAL_SECS {
+                 self.percent = percent;
+                 self.date = std::mem::take(&mut self.pending);
+                 self.preliminary = false;
 -- 
 2.43.0
 
