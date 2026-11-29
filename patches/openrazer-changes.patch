@@ -1,7 +1,7 @@
 From 2cdac55c30f1dd8eedf8b3f38f82dfea879ffda9 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 19:14:12 +0000
-Subject: [PATCH 01/10] Studio: devices and batteries in the tray, tray names,
+Subject: [PATCH 01/12] Studio: devices and batteries in the tray, tray names,
  low-battery warning
 
 The tray icon's tooltip lists each device on its own line with its
@@ -352,7 +352,7 @@ index 5aa8445..e6b35c4 100644
 From 9d696b3d591c7ce7b09ae0d4f6a9baa44c15fb94 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:18:33 +0000
-Subject: [PATCH 02/10] Studio: a visible low-battery warning
+Subject: [PATCH 02/12] Studio: a visible low-battery warning
 
 The notification was asked for in the same call that added its icon,
 which Windows often answers with the icon alone. It now follows the
@@ -596,7 +596,7 @@ index e6b35c4..084c027 100644
 From 9dfd73247258484991476b8756c1671fe0e01711 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:38:19 +0000
-Subject: [PATCH 03/10] Studio: the low-battery window in Studio's look
+Subject: [PATCH 03/12] Studio: the low-battery window in Studio's look
 
 Near-black (NAV) with a thin border and a Razer-green edge down the left,
 the battery glyph in green, "LOW BATTERY" in small letter-spaced
@@ -715,7 +715,7 @@ index ea8ac30..3da4d7e 100644
 From 64bba954d448e0e34fddbcfc8cb4e346b8375fa2 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:51:48 +0000
-Subject: [PATCH 04/10] Studio: a one-line low-battery window; the Windows
+Subject: [PATCH 04/12] Studio: a one-line low-battery window; the Windows
  notification optional
 
 The warning window shrinks to one line (300 x 44): the green edge, the
@@ -888,7 +888,7 @@ index 084c027..aa5b756 100644
 From f3a1240c7096a129e352c70c00c19bf74c75f216 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Thu, 26 Nov 2026 09:06:06 +0000
-Subject: [PATCH 05/10] Studio: the tray keeps a device's last battery while it
+Subject: [PATCH 05/12] Studio: the tray keeps a device's last battery while it
  is offline
 
 The tray showed a device's battery only while a reading was in the
@@ -1034,7 +1034,7 @@ index f4a9551..a82dbf2 100644
 From 0ad6717cba9c795f5904eb3a98381ed7be79dfa3 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Thu, 26 Nov 2026 09:11:30 +0000
-Subject: [PATCH 06/10] Studio: show or hide a device in the tray, and forget
+Subject: [PATCH 06/12] Studio: show or hide a device in the tray, and forget
  an offline one
 
 Settings > System tray gets a switch per device, connected or offline,
@@ -1203,7 +1203,7 @@ index aa5b756..afe358b 100644
 From a3a1666f3a7a3dcd9b26ee2757e7a3291a713609 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 10:01:50 +0000
-Subject: [PATCH 07/10] Studio: remember when each device was last charged
+Subject: [PATCH 07/12] Studio: remember when each device was last charged
 
 Studio records, per device, the highest charge of its last charge and
 the day (local time), in settings.json: a charge is seen when the device
@@ -1410,7 +1410,7 @@ index 22a1426..0ef3718 100644
 From 23efd9592fa84ef2343c25bd2baf2d96644d6a72 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 13:06:47 +0000
-Subject: [PATCH 08/10] Studio: preliminary and final charge level, shown in
+Subject: [PATCH 08/12] Studio: preliminary and final charge level, shown in
  the device header
 
 Readings while charging are no longer the level: the first reading at
@@ -1589,7 +1589,7 @@ index 0ef3718..51f6a6e 100644
 From 5f62540fa6a064c57580d1bac7ffe02e9d17884f Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 16:38:23 +0000
-Subject: [PATCH 09/10] Studio: a click on the tray icon also puts the window
+Subject: [PATCH 09/12] Studio: a click on the tray icon also puts the window
  back in the tray
 
 The tray icon's left click always showed the window. It now toggles:
@@ -1683,7 +1683,7 @@ index ee4e3bc..68579e3 100644
 From 2d6bf37257415eced5a7ab1831996076a9250375 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Sun, 29 Nov 2026 16:03:25 +0000
-Subject: [PATCH 10/10] Studio: a charge seen without a charging flag needs a
+Subject: [PATCH 10/12] Studio: a charge seen without a charging flag needs a
  5-point rise
 
 A reading 3 points above the lowest since the last charge counted as a
@@ -1728,6 +1728,97 @@ index 94d5b8c..bb74ab2 100644
              self.pending = today.to_owned();
              self.settling_since = now.max(1);
              self.preliminary_taken = false;
+-- 
+2.43.0
+
+From 91e98d639177c4455736411a2856fdd9996c0e4e Mon Sep 17 00:00:00 2001
+From: openrazer-win contributor <contributor@localhost>
+Date: Sun, 29 Nov 2026 16:07:16 +0000
+Subject: [PATCH 11/12] Studio: a 0% battery reading is no reading
+
+The battery level is the mouse's raw charge byte; while the receiver
+can't reach the mouse (asleep, or still connecting as Studio starts) it
+reads 0. Taken at face value it showed as 0%, could warn of a low
+battery, and set the low point so the next real reading looked like a
+charge: the "charged" record updated at start-up with no charge. A
+level of exactly 0 is now ignored by the tray, the saved last level, the
+low-battery warning and the charge record; a record whose saved low is
+0 starts again from the next real reading.
+---
+ studio/app/src/settings.rs | 4 +++-
+ studio/app/src/ui/app.rs   | 7 ++++++-
+ 2 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/studio/app/src/settings.rs b/studio/app/src/settings.rs
+index bb74ab2..989dfbf 100644
+--- a/studio/app/src/settings.rs
++++ b/studio/app/src/settings.rs
+@@ -111,7 +111,9 @@ impl Charge {
+     /// whether the record changed.
+     pub fn observe(&mut self, percent: u8, charging: bool, today: &str, now: u64) -> bool {
+         let before = self.clone();
+-        if !self.seen {
++        // A low of 0 can only be an old "no answer" reading saved before
++        // those were ignored: start again from this one.
++        if !self.seen || self.low == 0 {
+             self.seen = true;
+             self.low = percent;
+         }
+diff --git a/studio/app/src/ui/app.rs b/studio/app/src/ui/app.rs
+index 68579e3..f1f2224 100644
+--- a/studio/app/src/ui/app.rs
++++ b/studio/app/src/ui/app.rs
+@@ -412,7 +412,12 @@ impl App {
+             let name = self.tray_name(&device.serial, &device.name);
+             let hidden = self.settings.tray_hidden.contains(&device.serial);
+             let detail = snap.details.get(&device.serial);
+-            let Some(level) = detail.and_then(|d| d.battery) else {
++            // A level of exactly 0 is the mouse not answering (asleep, or the
++            // receiver still finding it, often just after Studio starts): a
++            // battery that flat couldn't answer at all. Treat it as no reading,
++            // so it can't show as 0%, warn of a low battery, or make the next
++            // real reading look like a charge.
++            let Some(level) = detail.and_then(|d| d.battery).filter(|&level| level > 0.0) else {
+                 if hidden {
+                     continue;
+                 }
+-- 
+2.43.0
+
+From ceea5a41b512bac13a9acb911ac61ae3f00f9b20 Mon Sep 17 00:00:00 2001
+From: openrazer-win contributor <contributor@localhost>
+Date: Sun, 29 Nov 2026 16:09:07 +0000
+Subject: [PATCH 12/12] Studio: back to a 3-point rise for a charge seen
+ without a charging flag
+
+The false charges came from 0% readings while the mouse wasn't
+answering, now ignored; the 5-point rise was only a precaution.
+---
+ studio/app/src/settings.rs | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/studio/app/src/settings.rs b/studio/app/src/settings.rs
+index 989dfbf..6248c3f 100644
+--- a/studio/app/src/settings.rs
++++ b/studio/app/src/settings.rs
+@@ -73,7 +73,7 @@ pub struct Settings {
+ 
+ /// When a device was last charged: the level it settled at, and the day.
+ /// A charge is seen when the device reports charging, or when a reading is at
+-/// least 5 points above the lowest since the last charge (a gauge's wobble
++/// least 3 points above the lowest since the last charge (a gauge's wobble
+ /// isn't one). Readings while charging are not the level; the first
+ /// reading at least 20 seconds after charging stopped is recorded as
+ /// preliminary, the first at least 10 minutes after replaces it as final.
+@@ -101,7 +101,7 @@ pub struct Charge {
+ impl Charge {
+     /// Points above the lowest reading since the last charge that count as
+     /// a charge when the device doesn't report charging.
+-    pub const RISE: u8 = 5;
++    pub const RISE: u8 = 3;
+     /// Seconds after charging stopped for the preliminary level.
+     pub const PRELIMINARY_SECS: u64 = 20;
+     /// Seconds after charging stopped for the final level.
 -- 
 2.43.0
 
