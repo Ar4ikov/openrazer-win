@@ -1,7 +1,7 @@
 From 2cdac55c30f1dd8eedf8b3f38f82dfea879ffda9 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 19:14:12 +0000
-Subject: [PATCH 01/12] Studio: devices and batteries in the tray, tray names,
+Subject: [PATCH 01/13] Studio: devices and batteries in the tray, tray names,
  low-battery warning
 
 The tray icon's tooltip lists each device on its own line with its
@@ -352,7 +352,7 @@ index 5aa8445..e6b35c4 100644
 From 9d696b3d591c7ce7b09ae0d4f6a9baa44c15fb94 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:18:33 +0000
-Subject: [PATCH 02/12] Studio: a visible low-battery warning
+Subject: [PATCH 02/13] Studio: a visible low-battery warning
 
 The notification was asked for in the same call that added its icon,
 which Windows often answers with the icon alone. It now follows the
@@ -596,7 +596,7 @@ index e6b35c4..084c027 100644
 From 9dfd73247258484991476b8756c1671fe0e01711 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:38:19 +0000
-Subject: [PATCH 03/12] Studio: the low-battery window in Studio's look
+Subject: [PATCH 03/13] Studio: the low-battery window in Studio's look
 
 Near-black (NAV) with a thin border and a Razer-green edge down the left,
 the battery glyph in green, "LOW BATTERY" in small letter-spaced
@@ -715,7 +715,7 @@ index ea8ac30..3da4d7e 100644
 From 64bba954d448e0e34fddbcfc8cb4e346b8375fa2 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Wed, 25 Nov 2026 22:51:48 +0000
-Subject: [PATCH 04/12] Studio: a one-line low-battery window; the Windows
+Subject: [PATCH 04/13] Studio: a one-line low-battery window; the Windows
  notification optional
 
 The warning window shrinks to one line (300 x 44): the green edge, the
@@ -888,7 +888,7 @@ index 084c027..aa5b756 100644
 From f3a1240c7096a129e352c70c00c19bf74c75f216 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Thu, 26 Nov 2026 09:06:06 +0000
-Subject: [PATCH 05/12] Studio: the tray keeps a device's last battery while it
+Subject: [PATCH 05/13] Studio: the tray keeps a device's last battery while it
  is offline
 
 The tray showed a device's battery only while a reading was in the
@@ -1034,7 +1034,7 @@ index f4a9551..a82dbf2 100644
 From 0ad6717cba9c795f5904eb3a98381ed7be79dfa3 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Thu, 26 Nov 2026 09:11:30 +0000
-Subject: [PATCH 06/12] Studio: show or hide a device in the tray, and forget
+Subject: [PATCH 06/13] Studio: show or hide a device in the tray, and forget
  an offline one
 
 Settings > System tray gets a switch per device, connected or offline,
@@ -1203,7 +1203,7 @@ index aa5b756..afe358b 100644
 From a3a1666f3a7a3dcd9b26ee2757e7a3291a713609 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 10:01:50 +0000
-Subject: [PATCH 07/12] Studio: remember when each device was last charged
+Subject: [PATCH 07/13] Studio: remember when each device was last charged
 
 Studio records, per device, the highest charge of its last charge and
 the day (local time), in settings.json: a charge is seen when the device
@@ -1410,7 +1410,7 @@ index 22a1426..0ef3718 100644
 From 23efd9592fa84ef2343c25bd2baf2d96644d6a72 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 13:06:47 +0000
-Subject: [PATCH 08/12] Studio: preliminary and final charge level, shown in
+Subject: [PATCH 08/13] Studio: preliminary and final charge level, shown in
  the device header
 
 Readings while charging are no longer the level: the first reading at
@@ -1589,7 +1589,7 @@ index 0ef3718..51f6a6e 100644
 From 5f62540fa6a064c57580d1bac7ffe02e9d17884f Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Fri, 27 Nov 2026 16:38:23 +0000
-Subject: [PATCH 09/12] Studio: a click on the tray icon also puts the window
+Subject: [PATCH 09/13] Studio: a click on the tray icon also puts the window
  back in the tray
 
 The tray icon's left click always showed the window. It now toggles:
@@ -1683,7 +1683,7 @@ index ee4e3bc..68579e3 100644
 From 2d6bf37257415eced5a7ab1831996076a9250375 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Sun, 29 Nov 2026 16:03:25 +0000
-Subject: [PATCH 10/12] Studio: a charge seen without a charging flag needs a
+Subject: [PATCH 10/13] Studio: a charge seen without a charging flag needs a
  5-point rise
 
 A reading 3 points above the lowest since the last charge counted as a
@@ -1734,7 +1734,7 @@ index 94d5b8c..bb74ab2 100644
 From 91e98d639177c4455736411a2856fdd9996c0e4e Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Sun, 29 Nov 2026 16:07:16 +0000
-Subject: [PATCH 11/12] Studio: a 0% battery reading is no reading
+Subject: [PATCH 11/13] Studio: a 0% battery reading is no reading
 
 The battery level is the mouse's raw charge byte; while the receiver
 can't reach the mouse (asleep, or still connecting as Studio starts) it
@@ -1788,7 +1788,7 @@ index 68579e3..f1f2224 100644
 From ceea5a41b512bac13a9acb911ac61ae3f00f9b20 Mon Sep 17 00:00:00 2001
 From: openrazer-win contributor <contributor@localhost>
 Date: Sun, 29 Nov 2026 16:09:07 +0000
-Subject: [PATCH 12/12] Studio: back to a 3-point rise for a charge seen
+Subject: [PATCH 12/13] Studio: back to a 3-point rise for a charge seen
  without a charging flag
 
 The false charges came from 0% readings while the mouse wasn't
@@ -1819,6 +1819,293 @@ index 989dfbf..6248c3f 100644
      /// Seconds after charging stopped for the preliminary level.
      pub const PRELIMINARY_SECS: u64 = 20;
      /// Seconds after charging stopped for the final level.
+-- 
+2.43.0
+
+From 2ecf2534df93c889184fec05ddfcdd8c77ae8e3e Mon Sep 17 00:00:00 2001
+From: openrazer-win contributor <contributor@localhost>
+Date: Sun, 29 Nov 2026 16:20:16 +0000
+Subject: [PATCH 13/13] Know a device again when it didn't answer for its
+ serial
+
+A device that doesn't answer when its serial is first asked for (a
+wireless mouse asleep, or its receiver still finding it, typically as the
+daemon starts after an install) got a stand-in built from its USB ids,
+kept for the daemon's whole run: its profiles, macros and Studio's tray
+name, battery and charge record, all filed under the real serial, were
+not found, and the real device showed as a second, offline one.
+
+Daemon: the stand-in is no longer kept; the real serial is asked for
+again at most every 30 s until the device answers.
+
+Studio: while a device only has the stand-in, it is the remembered
+device of the same product if exactly one is remembered (the product id
+is now kept with the last battery reading), so its tray name, battery
+and charge record show at once.
+---
+ openrazer_win/core/device.py  | 31 +++++++++++++++++++++----
+ studio/app/src/settings.rs    |  4 ++++
+ studio/app/src/ui/app.rs      | 43 +++++++++++++++++++++++++++--------
+ studio/app/src/ui/device.rs   |  6 +++--
+ studio/app/src/ui/settings.rs | 12 ++++++----
+ tests/test_devices.py         | 16 +++++++++++++
+ 6 files changed, 90 insertions(+), 22 deletions(-)
+
+diff --git a/openrazer_win/core/device.py b/openrazer_win/core/device.py
+index ae3d8cc..7d8f89e 100644
+--- a/openrazer_win/core/device.py
++++ b/openrazer_win/core/device.py
+@@ -13,6 +13,7 @@ from __future__ import annotations
+ import logging
+ import struct
+ import threading
++import time
+ from typing import Iterable, Optional
+ 
+ from ..devices.database import DeviceInfo
+@@ -188,6 +189,8 @@ class RazerDevice:
+         self._lock = threading.RLock()
+         self._single_profile = False  # set once the mouse is seen to keep no profile list
+         self._serial: Optional[str] = None
++        # When the serial may next be asked for again, after an unanswered ask.
++        self._serial_retry_at = 0.0
+         self._firmware: Optional[str] = None
+         self._capabilities: Optional[dict] = None
+         #: Set once this port has put the device into driver mode, so that it
+@@ -269,16 +272,34 @@ class RazerDevice:
+     # -- device information ------------------------------------------------
+     @property
+     def serial(self) -> str:
+-        """The device serial, cached after the first successful read."""
+-        if self._serial is None:
++        """The device serial, cached after the first successful read.
++
++        A device that doesn't answer (a wireless mouse asleep, or its receiver
++        still finding it, often just as the daemon starts) gets a stand-in
++        built from its USB ids. The stand-in is not kept: the real serial is
++        asked for again at most every SERIAL_RETRY_SECONDS, so the device
++        gets back the identity its saved profiles, macros and settings are
++        filed under once it answers.
++        """
++        if self._serial is not None:
++            return self._serial
++        now = time.monotonic()
++        if now >= self._serial_retry_at:
++            self._serial_retry_at = now + self.SERIAL_RETRY_SECONDS
+             try:
+                 env = self.run('read:device_serial', require_response=True)
+                 raw = bytes(env.response.arguments[:22])
+                 text = raw.split(b'\x00')[0].decode('ascii', 'ignore').strip()
+-                self._serial = text or self._fallback_serial()
++                if text:
++                    self._serial = text
++                    return text
+             except (RecipeError, DeviceError):
+-                self._serial = self._fallback_serial()
+-        return self._serial
++                pass
++            # Answered with an empty serial, or not at all: stand in for now.
++        return self._fallback_serial()
++
++    #: Seconds between asks for the serial of a device that didn't answer.
++    SERIAL_RETRY_SECONDS = 30.0
+ 
+     def _fallback_serial(self) -> str:
+         return 'RZ{0:04X}{1:04X}'.format(self.info.vid, self.info.pid)
+diff --git a/studio/app/src/settings.rs b/studio/app/src/settings.rs
+index 6248c3f..9c631d6 100644
+--- a/studio/app/src/settings.rs
++++ b/studio/app/src/settings.rs
+@@ -156,6 +156,10 @@ pub struct LastBattery {
+     pub name: String,
+     /// The charge, in percent.
+     pub percent: u8,
++    /// The device's USB product id, to know it again while the daemon can
++    /// only give it a stand-in serial.
++    #[serde(default)]
++    pub pid: u16,
+ }
+ 
+ impl Default for Settings {
+diff --git a/studio/app/src/ui/app.rs b/studio/app/src/ui/app.rs
+index f1f2224..bd66a5a 100644
+--- a/studio/app/src/ui/app.rs
++++ b/studio/app/src/ui/app.rs
+@@ -408,9 +408,10 @@ impl App {
+         let mut lines = Vec::with_capacity(snap.devices.len());
+         let mut readings: Vec<(String, crate::settings::LastBattery)> = Vec::new();
+         let mut charge_readings: Vec<(String, u8, bool)> = Vec::new();
+-        for device in &snap.devices {
+-            let name = self.tray_name(&device.serial, &device.name);
+-            let hidden = self.settings.tray_hidden.contains(&device.serial);
++        let keys: Vec<String> = snap.devices.iter().map(|device| self.device_key(device)).collect();
++        for (device, key) in snap.devices.iter().zip(&keys) {
++            let name = self.tray_name(key, &device.name);
++            let hidden = self.settings.tray_hidden.contains(key);
+             let detail = snap.details.get(&device.serial);
+             // A level of exactly 0 is the mouse not answering (asleep, or the
+             // receiver still finding it, often just after Studio starts): a
+@@ -421,7 +422,7 @@ impl App {
+                 if hidden {
+                     continue;
+                 }
+-                lines.push(match self.settings.last_battery.get(&device.serial) {
++                lines.push(match self.settings.last_battery.get(key) {
+                     Some(last) => format!("{name}: {}% ({offline})", last.percent),
+                     None => name,
+                 });
+@@ -429,10 +430,10 @@ impl App {
+             };
+             let charging = detail.and_then(|d| d.charging).unwrap_or(false);
+             let percent = level.clamp(0.0, 100.0).round() as u8;
+-            charge_readings.push((device.serial.clone(), percent, charging));
++            charge_readings.push((key.clone(), percent, charging));
+             readings.push((
+-                device.serial.clone(),
+-                crate::settings::LastBattery { name: device.name.clone(), percent },
++                key.clone(),
++                crate::settings::LastBattery { name: device.name.clone(), percent, pid: device.pid },
+             ));
+             if !hidden {
+                 lines.push(if charging {
+@@ -445,8 +446,8 @@ impl App {
+             // A device left out of the tray still warns of a low battery.
+             let settings = &self.settings;
+             if !settings.low_battery_warning || charging || percent >= settings.low_battery_rearm_at {
+-                self.tray_warned.remove(&device.serial);
+-            } else if percent <= settings.low_battery_warn_at && self.tray_warned.insert(device.serial.clone()) {
++                self.tray_warned.remove(key);
++            } else if percent <= settings.low_battery_warn_at && self.tray_warned.insert(key.clone()) {
+                 if settings.low_battery_system_notification {
+                     shell::notify(&tf("{} battery low", &[&name]), &tf("{}% left", &[&percent]));
+                 }
+@@ -459,7 +460,7 @@ impl App {
+         }
+         // Devices seen before but not listed now: their last reading, offline.
+         for (serial, last) in &self.settings.last_battery {
+-            if !self.settings.tray_hidden.contains(serial) && !snap.devices.iter().any(|device| &device.serial == serial) {
++            if !self.settings.tray_hidden.contains(serial) && !keys.iter().any(|key| key == serial) {
+                 let name = self.tray_name(serial, &last.name);
+                 lines.push(format!("{name}: {}% ({offline})", last.percent));
+             }
+@@ -492,6 +493,28 @@ impl App {
+         }
+     }
+ 
++    /// The serial a device's tray name, battery and charge record are filed
++    /// under. While the daemon can only give a device a stand-in serial (the
++    /// mouse didn't answer when it asked, typically asleep as the daemon
++    /// started), it is the remembered device of the same product, if exactly
++    /// one is remembered; otherwise its own serial.
++    pub(crate) fn device_key(&self, device: &Device) -> String {
++        let stand_in = format!("RZ{:04X}{:04X}", 0x1532_u16, device.pid);
++        if device.serial != stand_in {
++            return device.serial.clone();
++        }
++        let mut same = self
++            .settings
++            .last_battery
++            .iter()
++            .filter(|(serial, last)| last.pid == device.pid && **serial != stand_in)
++            .map(|(serial, _)| serial);
++        match (same.next(), same.next()) {
++            (Some(only), None) => only.clone(),
++            _ => device.serial.clone(),
++        }
++    }
++
+     /// The name a device has in the tray: the one set for it, else `fallback`.
+     fn tray_name(&self, serial: &str, fallback: &str) -> String {
+         self.settings
+diff --git a/studio/app/src/ui/device.rs b/studio/app/src/ui/device.rs
+index 51f6a6e..6bff080 100644
+--- a/studio/app/src/ui/device.rs
++++ b/studio/app/src/ui/device.rs
+@@ -158,7 +158,8 @@ pub fn page(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
+ /// The device's picture, name and state, and the profile picker on the right.
+ fn header(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
+     // Read first: later code on this page borrows `app` mutably.
+-    let charged = last_charged(app, &device.serial);
++    let key = app.device_key(device);
++    let charged = last_charged(app, &key);
+     let detail = snap.details.get(&device.serial);
+     let caps = detail.and_then(|d| d.caps.as_ref());
+     let width = ui.available_width();
+@@ -427,7 +428,8 @@ fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
+     let serial = device.serial.clone();
+     let mut later: Vec<(String, Command)> = Vec::new();
+     // Read before `edit` borrows `app` mutably for the rest of the page.
+-    let last_charged = last_charged(app, &device.serial);
++    let key = app.device_key(device);
++    let last_charged = last_charged(app, &key);
+     let edit = app.edits.entry(serial.clone()).or_default();
+     let has_battery = caps["battery"] == true;
+     let has_saving = caps["idle_time"] == true || has_battery && detail.low_battery.is_some();
+diff --git a/studio/app/src/ui/settings.rs b/studio/app/src/ui/settings.rs
+index afe358b..8c95e66 100644
+--- a/studio/app/src/ui/settings.rs
++++ b/studio/app/src/ui/settings.rs
+@@ -50,29 +50,31 @@ fn language_name(lang: Lang) -> &'static str {
+ fn tray(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
+     widgets::panel(ui, t("System tray"), |ui| {
+         for device in &snap.devices {
++            let key = app.device_key(device);
+             let mut changed = false;
+-            let mut shown = !app.settings.tray_hidden.contains(&device.serial);
+-            let name = app.settings.tray_names.entry(device.serial.clone()).or_default();
++            let mut shown = !app.settings.tray_hidden.contains(&key);
++            let name = app.settings.tray_names.entry(key.clone()).or_default();
+             widgets::row(ui, &device.name, t("Its name in the tray. Empty: the device's own name. The switch shows or hides it there."), |ui| {
+                 changed |= widgets::toggle(ui, &mut shown).changed();
+                 changed |= widgets::text_field(ui, name, &device.name, 200.0).changed();
+             });
+             if changed {
+                 if shown {
+-                    app.settings.tray_hidden.remove(&device.serial);
++                    app.settings.tray_hidden.remove(&key);
+                 } else {
+-                    app.settings.tray_hidden.insert(device.serial.clone());
++                    app.settings.tray_hidden.insert(key);
+                 }
+                 app.save_settings();
+             }
+             widgets::divider(ui);
+         }
+         // Devices remembered but not connected now: show or hide, or forget.
++        let connected: Vec<String> = snap.devices.iter().map(|device| app.device_key(device)).collect();
+         let offline: Vec<(String, String, u8)> = app
+             .settings
+             .last_battery
+             .iter()
+-            .filter(|(serial, _)| !snap.devices.iter().any(|device| &&device.serial == serial))
++            .filter(|(serial, _)| !connected.iter().any(|key| key == *serial))
+             .map(|(serial, last)| (serial.clone(), last.name.clone(), last.percent))
+             .collect();
+         for (serial, own_name, percent) in offline {
+diff --git a/tests/test_devices.py b/tests/test_devices.py
+index dc16cef..d553cfb 100644
+--- a/tests/test_devices.py
++++ b/tests/test_devices.py
+@@ -428,3 +428,19 @@ def test_the_deathadder_3_5g_is_named_as_out_of_reach(persistence, caplog):
+     assert service.rpc_unsupported() == [
+         {'pid': 0x0016, 'product': 'Razer DeathAdder 3.5G', 'reason': 'windows'}]
+     manager.close()
++
++
++def test_a_stand_in_serial_is_replaced_once_the_device_answers(persistence, monkeypatch):
++    device, fake = make_device(KEYBOARD_PID, persistence)
++    fake.force_status = Status.NOT_SUPPORTED
++    stand_in = device.serial
++    assert stand_in.startswith('RZ')
++    fake.force_status = None
++    assert device.serial == stand_in, 'not asked again before the retry time'
++    clock = [10_000.0]
++    monkeypatch.setattr('openrazer_win.core.device.time.monotonic', lambda: clock[0])
++    device._serial_retry_at = 0.0
++    real = device.serial
++    assert not real.startswith('RZ'), 'the real serial once the device answers'
++    assert device.serial == real
++    device.close()
 -- 
 2.43.0
 
