@@ -179,6 +179,8 @@ class DaemonService:
                              else self.integrations.port('openrgb', OPENRGB_PORT))
         self.openrgb_server: Optional[OpenRGBServer] = None
         self.openrgb_error: Optional[str] = None
+        #: Per-app profile switching, started in start() (v1.7.1).
+        self.appwatch = None
 
     # -- lifecycle ---------------------------------------------------------
     def start(self) -> None:
@@ -197,6 +199,9 @@ class DaemonService:
             self._start_chroma()
         if self.integrations.enabled('openrgb'):
             self._start_openrgb()
+        from ..appwatch import AppWatcher, config_path
+        self.appwatch = AppWatcher(self, path=config_path())
+        self.appwatch.start()
         self.state = 'ready'
 
     def _initialise(self, device) -> bool:
@@ -231,6 +236,8 @@ class DaemonService:
         return True
 
     def stop(self) -> None:
+        if self.appwatch is not None:
+            self.appwatch.stop()
         self.accent.stop()
         self._stop_chroma()
         self._stop_openrgb()

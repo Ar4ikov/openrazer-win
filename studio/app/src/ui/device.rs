@@ -136,9 +136,14 @@ fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit:
     });
 }
 
-/// A profile is lighting, so a device with none has nothing to put in one.
+/// A profile holds lighting, and since 1.6.2 also DPI, polling rate and keyswitch
+/// mode, so a device with any of those has something to put in one (v1.7.1).
 fn keeps_profiles(caps: Option<&serde_json::Value>) -> bool {
-    !caps.is_some_and(|c| c["zones"].as_object().is_some_and(|z| z.is_empty()))
+    let Some(caps) = caps else { return true };
+    if caps["zones"].as_object().is_some_and(|z| !z.is_empty()) {
+        return true;
+    }
+    caps["dpi"] == true || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true
 }
 
 fn tabs_for(device: &Device, snap: &Snapshot) -> Vec<Tab> {

@@ -6,6 +6,27 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-11-29
+
+### Added
+
+- **Daemon-side per-app profile switching** (`openrazer-win appwatch ...`): the
+  daemon now watches the foreground window itself and loads a profile when a
+  ruled app comes to the front, falling back to a per-device default when it is
+  left.  Rules live in `appwatch.json` beside `profiles.json` and are re-read
+  live, so the CLI edits them while the daemon runs.  This works with the
+  single-file `openrazer-win.exe` and without Studio open, where the existing
+  Studio-side watcher only ran while the window was up.  Debounce: a switch
+  happens only after the foreground exe has been stable for `debounce_s`.
+  Tests: `tests/test_appwatch.py`.
+
+### Fixed
+
+- **Studio shows the Profiles tab for mice without lighting zones**: the tab
+  was gated on zones alone, though since 1.6.2 a profile also carries DPI,
+  polling rate and keyswitch mode.  It now appears for any device with zones,
+  DPI, polling rate or keyswitch optimization (e.g. DeathAdder V3 Pro).
+
 ## [1.7.0] - 2026-11-28
 
 ### Added

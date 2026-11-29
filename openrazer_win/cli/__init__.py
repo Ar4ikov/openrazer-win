@@ -426,6 +426,92 @@ def cmd_profile(args) -> int:
     return 1 if failures else 0
 
 
+APPWATCH_HELP = """\
+Per-app profile switching, run by the daemon (v1.7.1).  Rules live in
+appwatch.json beside profiles.json and are re-read live, so these commands
+work while the daemon runs:
+
+  openrazer-win appwatch                     status: enabled, rules, defaults
+  openrazer-win appwatch enable|disable      turn switching on or off
+  openrazer-win appwatch add cs2.exe FPS     a rule: this exe loads this profile
+  openrazer-win appwatch add cs2.exe FPS -d 00c3   ...only for one device
+  openrazer-win appwatch remove cs2.exe      drop the rule
+  openrazer-win appwatch default Bureau -d 00c3  profile to fall back to
+  openrazer-win appwatch default --clear     no fallback
+
+Profiles themselves are managed with `openrazer-win profile ...`."""
+
+
+def cmd_appwatch(args) -> int:
+    """Edit the daemon-side appwatch rules file (no daemon needed to edit it)."""
+    from ..appwatch import AppWatchConfig, config_path, normalize_exe
+
+    path = config_path()
+    cfg = AppWatchConfig.load(path)
+    action = args.action
+    if action in ('enable', 'disable'):
+        cfg.enabled = action == 'enable'
+        cfg.save(path)
+        print('appwatch {0}'.format('enabled' if cfg.enabled else 'disabled'))
+        return 0
+    if action == 'add':
+        exe = normalize_exe(args.exe)
+        if not exe or not args.profile:
+            raise CliError('add needs an executable and a profile: appwatch add cs2.exe FPS')
+        rule = {'exe': exe, 'profile': args.profile}
+        if args.device:
+            rule['device'] = args.device
+        cfg.rules = [r for r in cfg.rules
+                     if normalize_exe(r.get('exe')) != exe or str(r.get('device') or '') != str(args.device or '')]
+        cfg.rules.append(rule)
+        cfg.save(path)
+        print('rule: {0} -> {1}{2}'.format(
+            exe, args.profile, ' (device {0})'.format(args.device) if args.device else ''))
+        return 0
+    if action == 'remove':
+        exe = normalize_exe(args.exe)
+        wanted_device = str(args.device or '')
+        before = len(cfg.rules)
+        cfg.rules = [r for r in cfg.rules
+                     if normalize_exe(r.get('exe')) != exe
+                     or (wanted_device and str(r.get('device') or '') != wanted_device)]
+        if len(cfg.rules) == before:
+            raise CliError('no rule for {0!r}'.format(args.exe))
+        cfg.save(path)
+        print('rule removed: {0}'.format(exe))
+        return 0
+    if action == 'default':
+        profile_name = args.exe
+        selector = args.device or ''
+        if args.clear:
+            cfg.default_profiles = {k: v for k, v in cfg.default_profiles.items() if k != selector}
+            cfg.save(path)
+            print('default profile cleared')
+            return 0
+        if not profile_name:
+            raise CliError('default needs a profile name, or --clear')
+        if not selector:
+            raise CliError('default needs --device/-d to say which device it is for')
+        cfg.default_profiles[selector] = profile_name
+        cfg.save(path)
+        print('default for {0!r}: {1}'.format(selector, profile_name))
+        return 0
+    print('appwatch: {0}'.format('enabled' if cfg.enabled else 'disabled'))
+    print('rules:')
+    for rule in cfg.rules:
+        print('  {0} -> {1}{2}'.format(
+            normalize_exe(rule.get('exe')), rule.get('profile'),
+            ' (device {0})'.format(rule.get('device')) if rule.get('device') else ''))
+    if not cfg.rules:
+        print('  (none)')
+    print('default profiles:')
+    for selector, profile in cfg.default_profiles.items():
+        print('  {0}: {1}'.format(selector, profile))
+    if not cfg.default_profiles:
+        print('  (none)')
+    return 0
+
+
 MACRO_HELP = """\
 Macro keys -- M1-M5 on a BlackWidow and the like -- work while the daemon runs.
 Unbound, a macro key sends F13-F17 (M1-M5), which any program that takes
@@ -1610,6 +1696,17 @@ def build_parser() -> argparse.ArgumentParser:
                          choices=('list', 'save', 'load', 'delete'))
     profile.add_argument('name', nargs='?')
     profile.add_argument('--device', '-d')
+
+    appwatch = add('appwatch', cmd_appwatch,
+                   'per-app profile switching, run by the daemon',
+                   formatter_class=argparse.RawDescriptionHelpFormatter,
+                   epilog=APPWATCH_HELP)
+    appwatch.add_argument('action', nargs='?', default='status',
+                          choices=('status', 'enable', 'disable', 'add', 'remove', 'default'))
+    appwatch.add_argument('exe', nargs='?')
+    appwatch.add_argument('profile', nargs='?')
+    appwatch.add_argument('--device', '-d')
+    appwatch.add_argument('--clear', action='store_true')
 
     macro = add('macro', cmd_macro, 'bind, record and test macro keys',
                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=MACRO_HELP)
