@@ -1,11 +1,10 @@
 """Tests for the daemon-side appwatch (per-app profile switching, v1.7.1)."""
-import json
 import os
 import tempfile
 import unittest
 from types import SimpleNamespace
 
-from openrazer_win.appwatch import AppWatchConfig, AppWatcher, config_path, normalize_exe
+from openrazer_win.appwatch import AppWatchConfig, AppWatcher, normalize_exe
 
 
 class NormalizeExeTest(unittest.TestCase):
