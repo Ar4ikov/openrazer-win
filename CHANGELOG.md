@@ -6,6 +6,105 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-28
+
+### Added
+
+- **OpenRGB integration.** Switched on, the daemon answers OpenRGB's SDK
+  protocol, so OpenRGB, and the programs built on its SDK, see every device
+  openrazer-win drives and light it
+  ([#34](https://github.com/Ar4ikov/openrazer-win/issues/34)):
+  - a keyboard is a matrix of its keys, and a device with per-LED lighting
+    takes a colour per LED in OpenRGB's *Direct* mode; a mouse's logo and
+    wheel take a colour each;
+  - the device's own effects are OpenRGB modes: Off, Static, Breathing,
+    Spectrum Cycle, Wave, Reactive and Starlight, with their colours, speed
+    and direction. A mode chosen in OpenRGB is kept, as if chosen in Studio;
+  - while a program draws in Direct mode it has the device, and when it
+    disconnects the device gets its own lighting back;
+  - devices coming and going are announced to connected programs.
+
+  It is off by default and listens on 127.0.0.1 only, on OpenRGB's port
+  6742 or another one. Turn it on in Studio's *Integrations* page, or with
+  `openrazer-win integration openrgb on [--port N]`, then add 127.0.0.1 and
+  the port in OpenRGB's *SDK Client* tab. Untick OpenRGB's own Razer entries
+  so that no device is driven by two programs. Protocol versions up to 5
+  are spoken, which OpenRGB 0.9 and later use.
+
+## [1.6.13] - 2026-11-28
+
+### Added
+
+- **The scroll wheel in Studio.** Mice whose wheel switches between tactile
+  and free spin get a *Scroll wheel* panel on the *Performance* tab, with
+  scroll acceleration and Smart Reel where the mouse has them. The Basilisk
+  V4 Pro also offers its tactile mode with 48 steps
+  ([#31](https://github.com/Ar4ikov/openrazer-win/issues/31)).
+
+### Fixed
+
+- **A polling rate set in Studio survives a daemon restart.** A BlackWidow
+  V4 went back to the rate in its onboard memory whenever the daemon took
+  it over or handed it back. The daemon now gives every device the rate it
+  was last set to, if the device has lost it
+  ([#33](https://github.com/Ar4ikov/openrazer-win/issues/33)).
+- **DeathAdder 3.5G: Off and All lights off switch off the wheel too.** The
+  mouse dropped the second of two quick requests, so the wheel stayed as it
+  was. Requests are now spaced out, and the whole state is sent once more
+  when the changes stop
+  ([#29](https://github.com/Ar4ikov/openrazer-win/issues/29)).
+- **The Basilisk V4 Pro's five underglow LEDs are drawn as the band across
+  its back** that they are, and its receiver shows a dash rather than DPI 0
+  while the mouse is on its cable
+  ([#31](https://github.com/Ar4ikov/openrazer-win/issues/31)).
+- The hint under the polling rate no longer calls a keyboard a mouse.
+
+## [1.6.12] - 2026-11-26
+
+### Added
+
+- **Razer Basilisk V4 Pro** (1532:00E2 on the cable, 00E3 on its receiver),
+  from an upstream pull request tested on the mouse
+  ([openrazer/openrazer#2975](https://github.com/openrazer/openrazer/pull/2975)):
+  lighting of the logo, the wheel and the five underglow LEDs, DPI and DPI
+  stages, polling up to 8000 Hz, battery, sleep timer and low-battery
+  warning. This mouse ignores the plain DPI command, so DPI is set by
+  rewriting the active stage of its active onboard profile
+  ([#31](https://github.com/Ar4ikov/openrazer-win/issues/31)).
+- **Razer BlackShark V2 Pro (2023)** on its 2.4 GHz receiver (1532:0555):
+  battery and charging, auto-off, sidetone and its level, Do Not Disturb
+  and the mute button's state. Its equalizer and receiver light are not
+  worked out yet ([#32](https://github.com/Ar4ikov/openrazer-win/issues/32)).
+- **Studio remembers each device's last battery level.** A mouse switched
+  off behind its receiver reports 0%; Studio shows the last real reading
+  instead, faint, with when it was taken. The tray icon's tooltip lists
+  every device's battery
+  ([#30](https://github.com/Ar4ikov/openrazer-win/issues/30)).
+
+### Changed
+
+- **Device data follows upstream OpenRazer master (ea55c1b)**: also the
+  Orochi V2 2026, Viper V4 Pro, BlackWidow V4 Low-profile TKL HyperSpeed,
+  Huntsman V3 HE Magnetic TKL 8KHz and Raptor 27 165Hz, the DeathAdder V3
+  Pro's 8000 Hz polling, and the retail DeathAdder 2000 from upstream itself
+  now. 295 devices.
+- **A macro key or side button bound to one key or one shortcut is held**
+  while you hold it, and repeats at Windows' own keyboard delay and rate:
+  volume up keeps going, as in Synapse. A quick press types it once
+  ([#29](https://github.com/Ar4ikov/openrazer-win/issues/29)).
+- **Six polling rates are a list** in Studio rather than six squeezed
+  buttons.
+
+### Fixed
+
+- **DeathAdder 3.5G on Studio's home page**: *All lights off* switches off
+  its lights, which have no brightness; the DPI list offers its own steps;
+  its effect reads *On* from the start
+  ([#29](https://github.com/Ar4ikov/openrazer-win/issues/29)).
+- **Uninstalling Studio takes libusb-win32's filter driver off** the mice it
+  was put on, after asking for administrator rights, and deletes the files
+  it downloaded ([#29](https://github.com/Ar4ikov/openrazer-win/issues/29)).
+
 ## [1.6.11] - 2026-11-24
 
 ### Added

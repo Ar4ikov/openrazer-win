@@ -259,6 +259,28 @@ LOCAL_DEVICES = [
         'transport': 'hid',
     },
     {
+        # The 2023 BlackShark V2 Pro's 2.4 GHz receiver, "Razer BlackShark V2
+        # Pro 2.4": the V2 HyperSpeed's registers in the Barracuda X's "PA"
+        # frames, after openrazer/openrazer#2862 (not merged).  It is in
+        # openrazer_win/protocol/blackshark_v2pro.py.  No picture, as for the
+        # Barracuda X: none could be checked from here.
+        'class_name': 'RazerBlackSharkV2Pro2023Wireless',
+        'name': 'Razer BlackShark V2 Pro (2023, Wireless)',
+        'vid': 0x1532,
+        'pid': 0x0555,
+        'type': 'headset',
+        'has_matrix': False,
+        'matrix_dims': None,
+        'dedicated_macro_keys': False,
+        'driver_mode': False,
+        'wave_dirs': [1, 2],
+        'poll_rates': None,
+        'dpi_max': None,
+        'image': None,
+        'methods': BLACKSHARK_METHODS,
+        'transport': 'hid',
+    },
+    {
         # The 2022 model's USB-C receiver, which calls itself "Razer Barracuda
         # X 2.4".  A tunnel to the headset rather than a control report, worked
         # out by leag/razer-barracuda; upstream has nothing for it.  It is in
@@ -281,6 +303,50 @@ LOCAL_DEVICES = [
         'transport': 'hid',
     },
 ]
+
+
+#: The product ids upstream's daemon marked with DEDICATED_MACRO_KEYS until it
+#: dropped its macro support (openrazer/openrazer 7edc0b5, on master after
+#: 477f4d6), which took the attribute with it but for the Tartarus Pro.  This
+#: port binds macro keys itself (openrazer_win/keys) and Studio draws M1-M5
+#: from the flag, so the list as upstream last had it is kept here.
+DEDICATED_MACRO_KEY_PIDS = frozenset({
+    0x0015,  # Razer Naga
+    0x0016,  # Razer DeathAdder 3.5G
+    0x001F,  # Razer Naga Epic
+    0x0029,  # Razer DeathAdder 3.5G Black
+    0x002E,  # Razer Naga 2012
+    0x0034,  # Razer Taipan
+    0x0036,  # Razer Naga Hex (Red)
+    0x0040,  # Razer Naga 2014
+    0x0041,  # Razer Naga Hex
+    0x0050,  # Razer Naga Hex V2
+    0x0053,  # Razer Naga Chroma
+    0x0065,  # Razer Basilisk Essential
+    0x0067,  # Razer Naga Trinity
+    0x008D,  # Razer Naga Left Handed Edition 2020
+    0x008F,  # Razer Naga Pro (Wired)
+    0x0090,  # Razer Naga Pro (Wireless)
+    0x0096,  # Razer Naga X
+    0x00A7,  # Razer Naga V2 Pro (Wired)
+    0x00A8,  # Razer Naga V2 Pro (Wireless)
+    0x010D,  # Razer BlackWidow Ultimate 2012
+    0x010E,  # Razer BlackWidow Stealth Edition
+    0x010F,  # Razer Anansi
+    0x0111,  # Razer Nostromo
+    0x0113,  # Razer Orbweaver
+    0x011A,  # Razer BlackWidow Ultimate 2013
+    0x011B,  # Razer BlackWidow (Classic)
+    0x0201,  # Razer Tartarus
+    0x0203,  # Razer BlackWidow Chroma
+    0x0204,  # Razer DeathStalker Chroma
+    0x0207,  # Razer Orbweaver Chroma
+    0x0208,  # Razer Tartarus Chroma
+    0x0211,  # Razer BlackWidow Chroma (Overwatch)
+    0x0221,  # BlackWidow Chroma V2
+    0x022B,  # Razer Tartarus V2
+    0x0244,  # Razer Tartarus Pro
+})
 
 
 def _pretty_name(cls) -> str:
@@ -339,7 +405,8 @@ def extract(upstream: str, out_path: str) -> int:
             'type': dev_type,
             'has_matrix': bool(getattr(cls, 'HAS_MATRIX', False)),
             'matrix_dims': list(matrix) if matrix else None,
-            'dedicated_macro_keys': bool(getattr(cls, 'DEDICATED_MACRO_KEYS', False)),
+            'dedicated_macro_keys': bool(getattr(cls, 'DEDICATED_MACRO_KEYS', False))
+            or (vid == 0x1532 and pid in DEDICATED_MACRO_KEY_PIDS),
             'driver_mode': bool(getattr(cls, 'DRIVER_MODE', False)),
             'wave_dirs': list(getattr(cls, 'WAVE_DIRS', (1, 2))),
             'poll_rates': list(getattr(cls, 'POLL_RATES', None) or []) or None,
@@ -348,6 +415,11 @@ def extract(upstream: str, out_path: str) -> int:
             'methods': methods,
             'transport': 'hid',
         }
+        # Only where a device has more than upstream's default tactile and free
+        # spin, so the other entries stay as they were.
+        scroll_modes = tuple(getattr(cls, 'SCROLL_MODES', None) or (0, 1))
+        if 'set_scroll_mode' in methods and scroll_modes != (0, 1):
+            entry['scroll_modes'] = list(scroll_modes)
         key = (vid, pid)
         if key in seen:
             print(f'warning: duplicate VID:PID {vid:04x}:{pid:04x} ({cls.__name__})',

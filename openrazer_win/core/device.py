@@ -22,6 +22,7 @@ from ..devices.recipes import (
 )
 from ..protocol import buttons
 from ..protocol import macros as macros_protocol
+from ..protocol import sensor
 from ..protocol.report import RazerReport, RazerReportError, Status
 from .persistence import Persistence
 from .transport import Transport
@@ -155,6 +156,14 @@ ONBOARD_BUTTON_PIDS = frozenset({
     0x007B,  # Viper Ultimate, on its receiver
 })
 
+#: Product ids whose sensor settings (rotation, lift-off distances) have been seen
+#: in a capture of Synapse.  Not in upstream either, so nothing else is offered
+#: them until someone checks.
+SENSOR_PIDS = frozenset({
+    0x00E2,  # Basilisk V4 Pro, on the cable
+    0x00E3,  # Basilisk V4 Pro, on its receiver
+})
+
 #: Metadata block of an onboard profile: 250 bytes, read 75 at a time, with the
 #: profile's name as ASCII from 0x10 to 0x73.
 _PROFILE_META_LENGTH = 0xFA
@@ -187,6 +196,7 @@ class RazerDevice:
         self.recipes = recipes or get_recipes()
         self._lock = threading.RLock()
         self._single_profile = False  # set once the mouse is seen to keep no profile list
+        self._cutoff_unreadable = False  # set once distances written did not read back
         self._serial: Optional[str] = None
         self._firmware: Optional[str] = None
         self._capabilities: Optional[dict] = None
@@ -725,11 +735,21 @@ class RazerDevice:
         self.persistence.set_device_value(self.serial, 'keyswitch_optimization', name)
 
     # -- mouse extras ------------------------------------------------------
+    def scroll_modes(self) -> list:
+        """The wheel's modes: 0 tactile, 1 free spin, and on a Basilisk V4 Pro
+        2, tactile with twice the steps (upstream's ``SCROLL_MODES``)."""
+        if not self._feature('read:scroll_mode', 'get_scroll_mode'):
+            return []
+        return list(self.info.scroll_modes or (0, 1))
+
     def get_scroll_mode(self) -> int:
         env = self.run('read:scroll_mode', require_response=True)
         return int(env.response.arguments[1])
 
     def set_scroll_mode(self, mode: int) -> None:
+        if int(mode) not in self.scroll_modes():
+            raise ValueError('scroll mode is one of {0}, not {1!r}'.format(
+                ', '.join(str(m) for m in self.scroll_modes()), mode))
         self.run('write:scroll_mode', str(int(mode)).encode('ascii'),
                  scroll_mode=int(mode))
 
@@ -751,8 +771,108 @@ class RazerDevice:
         self.run('write:scroll_smart_reel', str(value).encode('ascii'),
                  smart_reel=value)
 
+    # -- mouse: the sensor -------------------------------------------------
+    def _sensor(self, command: int, args: bytes) -> bytes:
+        if self.info.pid not in SENSOR_PIDS:
+            raise NotSupported('{0} has no known sensor settings'.format(self.name))
+        return self._send_own(sensor.request(command, args))
+
+    def _sensor_steps(self, steps) -> None:
+        with self._lock:
+            for command, args in steps:
+                self._sensor(command, args)
+
+    def _sensor_ranges(self) -> Optional[dict]:
+        """What the sensor settings may be, lowest and highest; None without any."""
+        if self.info.pid not in SENSOR_PIDS:
+            return None
+        return {'rotation': list(sensor.ROTATION_RANGE), 'distance': list(sensor.DISTANCE_RANGE),
+                'lift_off': list(sensor.LIFT_OFF_RANGE), 'landing': list(sensor.LANDING_RANGE)}
+
+    def get_sensor(self) -> dict:
+        """How the sensor is set.
+
+        ``rotation`` is in degrees.  With ``asymmetric`` on, ``lift_off`` and
+        ``landing`` are the distances at which tracking stops and starts
+        again; with it off, ``distance`` is the one for both.  What does not
+        apply is None, and so is a distance the mouse has no such level for.
+        """
+        with self._lock:
+            rotation = sensor.read_rotation(
+                self._sensor(sensor.ROTATION | 0x80, bytes((sensor.VARSTORE,))))
+            on = bool(self._sensor(sensor.STATE | 0x80, sensor.HEADER)[2])
+            mode, value = sensor.read_lift(self._sensor(sensor.LIFT | 0x80, sensor.HEADER))
+            asymmetric = on and mode == sensor.MODE_ASYMMETRIC
+            distances = self._read_cutoff() if asymmetric else None
+        found = {'rotation': rotation, 'asymmetric': asymmetric,
+                 'lift_off': distances[0] if distances else None,
+                 'landing': distances[1] if distances else None, 'distance': None}
+        if mode == sensor.MODE_SYMMETRIC and value + 1 <= sensor.DISTANCE_RANGE[1]:
+            found['distance'] = value + 1
+        return found
+
+    def _read_cutoff(self):
+        """The two distances as the mouse has them, or else as they were set here."""
+        if not self._cutoff_unreadable:
+            return sensor.read_cutoff(self._sensor(sensor.CONFIG | 0x80, sensor.HEADER))
+        saved = self.persistence.get_device_value(self.serial, 'sensor_cutoff', None) or []
+        return tuple(saved) if len(saved) == 2 else None
+
+    def set_sensor_rotation(self, degrees: int) -> None:
+        """Turn what the sensor calls up by `degrees`, -44 to 44; 0 is straight."""
+        self._sensor(sensor.ROTATION, sensor.rotation_args(degrees))
+        self.persistence.set_device_value(self.serial, 'sensor_rotation', int(degrees))
+
+    def set_lift_off_distance(self, distance: int) -> None:
+        """One distance, 1 to 3 mm, at which tracking stops and starts."""
+        with self._lock:
+            self._sensor_steps(sensor.distance_steps(distance))
+            found = self.get_sensor()
+            if found['asymmetric'] or found['distance'] != int(distance):
+                # Other mice of Razer's say yes to a distance and drop it.
+                raise DeviceError('{0} did not take a lift-off distance of {1} mm'.format(
+                    self.name, distance))
+        self.persistence.set_device_value(self.serial, 'sensor_cutoff', [int(distance)])
+
+    def set_asymmetric_cutoff(self, lift_off: int, landing: int) -> None:
+        """A distance each: where tracking stops (2 to 26) and where it starts
+        again (1 to 25, below it)."""
+        with self._lock:
+            self._sensor_steps(sensor.cutoff_steps(lift_off, landing))
+            found = self.get_sensor()
+            if not found['asymmetric']:
+                raise DeviceError('{0} did not take an asymmetric cut-off'.format(self.name))
+            if (found['lift_off'], found['landing']) != (int(lift_off), int(landing)):
+                # Not every mouse can be asked for them: believe the write.
+                reply = self._sensor(sensor.CONFIG | 0x80, sensor.HEADER)
+                logger.info('%s: lift-off and landing distances do not read back (%s)',
+                            self.name, reply[:sensor.SIZES[sensor.CONFIG]].hex(' '))
+                self._cutoff_unreadable = True
+        self.persistence.set_device_value(self.serial, 'sensor_cutoff',
+                                          [int(lift_off), int(landing)])
+
+    def restore_sensor(self) -> None:
+        """Give the sensor back what was last set here, if it is not what it has."""
+        rotation = self.persistence.get_device_value(self.serial, 'sensor_rotation', None)
+        cutoff = self.persistence.get_device_value(self.serial, 'sensor_cutoff', None)
+        if self.info.pid not in SENSOR_PIDS or rotation is None and not cutoff:
+            return
+        try:
+            found = self.get_sensor()
+            if rotation is not None and found['rotation'] != rotation:
+                self._sensor(sensor.ROTATION, sensor.rotation_args(rotation))
+            if not cutoff:
+                return
+            if len(cutoff) == 1:
+                if found['asymmetric'] or found['distance'] != cutoff[0]:
+                    self._sensor_steps(sensor.distance_steps(cutoff[0]))
+            elif [found['lift_off'], found['landing']] != list(cutoff):
+                self._sensor_steps(sensor.cutoff_steps(*cutoff[:2]))
+        except (NotSupported, DeviceError, ValueError, TypeError):
+            logger.debug('could not restore the sensor of %s', self.name, exc_info=True)
+
     # -- mouse: onboard button memory --------------------------------------
-    def _onboard_txid(self) -> int:
+    def _own_txid(self) -> int:
         """The transaction id this device's own recipes use, 0x1F if none say."""
         try:
             steps, _ = self.recipes.lookup(self.driver, 'read:dpi', self.info.pid)
@@ -779,16 +899,20 @@ class RazerDevice:
         if not (probe and command_id & 0x80):
             self._require_onboard()
         request = RazerReport(command_class, command_id, size)
-        request.transaction_id = self._onboard_txid()
         request.set_arguments(0, args)
+        return self._send_own(request)
+
+    def _send_own(self, request: RazerReport) -> bytes:
+        """Send a command that is not one of upstream's; the reply's arguments."""
+        request.transaction_id = self._own_txid()
         try:
             response = self.transport.send_payload(request)
         except RazerReportError as error:
             raise DeviceError(str(error), status=error.status) from error
-        if command_id & 0x80 and response.status != Status.SUCCESSFUL:
+        if request.command_id & 0x80 and response.status != Status.SUCCESSFUL:
             raise DeviceError('{0} replied {1} to 0x{2:02x},0x{3:02x}'.format(
-                self.name, Status.name(response.status), command_class, command_id),
-                status=response.status)
+                self.name, Status.name(response.status), request.command_class,
+                request.command_id), status=response.status)
         return bytes(response.arguments)
 
     def probe_onboard_buttons(self) -> dict:
@@ -1100,6 +1224,11 @@ class RazerDevice:
             'keyswitch_optimization': self._feature('read:keyswitch_optimization',
                                                     'get_keyswitch_optimization'),
             'scroll_mode': self._feature('read:scroll_mode', 'get_scroll_mode'),
+            'scroll_modes': self.scroll_modes(),
+            'scroll_acceleration': self._feature('read:scroll_acceleration',
+                                                 'get_scroll_acceleration'),
+            'scroll_smart_reel': self._feature('read:scroll_smart_reel', 'get_scroll_smart_reel'),
+            'sensor': self._sensor_ranges(),
             'custom_frame': self._feature('write:matrix_custom_frame', 'set_key_row'),
             'onboard_buttons': self.info.pid in ONBOARD_BUTTON_PIDS,
             'software_effects': self._software_effects_possible(),
@@ -1163,3 +1292,27 @@ class RazerDevice:
                     self.set_spectrum(zone)
             except (NotSupported, DeviceError, RecipeError):
                 logger.debug('could not restore %s on %s', zone, self.name, exc_info=True)
+
+    def restore_poll_rate(self) -> None:
+        """Give the device back the polling rate last set here, as upstream's daemon does.
+
+        Most devices keep it, but a BlackWidow V4 goes back to the rate in its
+        onboard memory when the daemon takes it over or hands it back (issue
+        #33).  The device is asked first, so one that kept the rate is not
+        written to."""
+        saved = self.persistence.get_device_value(self.serial, 'poll_rate', None)
+        capabilities = self.capabilities()
+        if not saved or not capabilities.get('poll_rate'):
+            return
+        if saved not in (capabilities.get('supported_poll_rates') or [saved]):
+            return
+        try:
+            if self.get_poll_rate() == saved:
+                return
+        except (NotSupported, DeviceError, RecipeError):
+            pass
+        try:
+            self.run('write:poll_rate', str(saved).encode('ascii'), polling_rate=saved)
+            logger.info('%s: polling rate back to %d Hz', self.name, saved)
+        except (NotSupported, DeviceError, RecipeError):
+            logger.debug('could not restore the polling rate of %s', self.name, exc_info=True)

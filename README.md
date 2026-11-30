@@ -26,10 +26,10 @@ on Windows.
 
 This is a full port. The protocol layer moves into user space on top of the Windows HID class driver,
 D-Bus is replaced by a loopback JSON-RPC daemon, and **every device quirk is transpiled directly from
-the upstream C sources** — so all 274 USB devices OpenRazer knows about behave the same way here as they
-do on Linux, plus the Pro Type Ultra and the retail DeathAdder 2000 from upstream pull requests still in
+the upstream C sources** — so all 282 USB devices OpenRazer knows about behave the same way here as they
+do on Linux, plus the Pro Type Ultra and the Basilisk V4 Pro from upstream pull requests still in
 review, a Bluetooth headset upstream cannot reach at all, the BlackShark V2 HyperSpeed, the BlackShark
-V3 X HyperSpeed and the Barracuda X.
+V2 Pro (2023), the BlackShark V3 X HyperSpeed and the Barracuda X.
 
 <p align="center"><img src="docs/images/studio-lighting.png" alt="OpenRazer Studio: a BlackWidow keyboard drawn from its own product photo, lit key by key in layers" width="860"></p>
 
@@ -106,6 +106,7 @@ openrazer-win effect music red --zone left   # an effect for one ear, the other 
 
 openrazer-win integration accent on # every device in the Windows accent colour, and following it
 openrazer-win integration chroma on # games made for Razer Chroma light your devices
+openrazer-win integration openrgb on # OpenRGB, and programs on its SDK, see and light them
 
 openrazer-win profile save night    # remember what is showing now
 openrazer-win profile               # list saved profiles
@@ -252,7 +253,8 @@ Razer owners to look for it, in English, Russian or Simplified Chinese.
   most beside it: effect, colour, brightness, DPI stage, game mode. *All lights off* puts every
   device in the dark and back.
 - **Each device** — listed down the left, with tabs as in Synapse: *Performance* (DPI with stages,
-  polling rate, keyswitch optimization), *Lighting*, *Sound* (on a headset that has settings), *Power* (battery, sleep), *Profiles*, *Keys* and *About*. Profiles save
+  polling rate, keyswitch optimization, the scroll wheel, the sensor), *Lighting*, *Sound* (on a
+  headset that has settings), *Power* (battery, sleep), *Profiles*, *Keys* and *About*. Profiles save
   what a device shows and put it back, and a profile linked to a game or app is applied whenever
   that app is in front.
 - **Lighting**, two ways. *Quick effects*: click a part of the device — the logo, the wheel, the
@@ -266,8 +268,8 @@ Razer owners to look for it, in English, Russian or Simplified Chinese.
 - **Macros** — a library of macros, built step by step (press, hold, let go, wait), recorded in the
   window, or as text to type or a program to open, then put on any macro key of any keyboard.
 - **Integrations** — what works today, with its switches: **games with Razer Chroma**, the
-  **Windows accent colour** on every device, *Music*, and the local API; and what is planned, to
-  vote on.
+  **Windows accent colour** on every device, **OpenRGB**, *Music*, and the local API; and what is
+  planned, to vote on.
 - **Updates** — what changed in each version, in English, Russian or Simplified Chinese, and a new one downloaded and
   installed when you say so. Studio looks about once a day and never interrupts; a new version is a
   small mark in the navigation. It can be skipped, and the checks turned off.
@@ -357,6 +359,42 @@ again the moment it is changed in *Settings › Personalisation › Colours*; a 
 is told too. One device or one ear can follow it on its own instead: *Accent colour* is an effect
 under *Lighting*, and `openrazer-win effect accent`.
 
+### OpenRGB
+
+[OpenRGB](https://openrgb.org) lights many brands' devices from one program, and programs built on
+its SDK — Artemis, effect plugins, scripts using `openrgb-python` — reach devices through it, over a
+small protocol on port 6742. With **OpenRGB** on (Studio's *Integrations*, or
+`openrazer-win integration openrgb on`), the daemon answers that protocol itself, with every device
+it drives in it:
+
+- In OpenRGB, connect to `127.0.0.1`, port `6742`, from the *SDK Client* tab. The Razer devices
+  appear beside the rest, and OpenRGB's effects and profiles reach them. A program written against
+  the SDK connects the same way.
+- Each device is one controller, named and typed as the daemon knows it: a keyboard or keypad is a
+  matrix of its keys, a mousepad or a strip a row of LEDs, a mouse's logo and wheel a zone each, a
+  headset's ears two zones.
+- Its modes are the device's own effects, as far as it has them — Static, Breathing, Spectrum
+  Cycle, Wave, Reactive, Starlight, Off — and Direct. An effect chosen in OpenRGB is put on the
+  device as Studio would put it there: kept, back after a restart, and in the profile the device
+  follows.
+- Direct is a colour for each LED, sent as often as a program likes; the newest is passed on, up to
+  30 times a second. While a program draws on a device that way it has the device, as a game has it
+  through Chroma, and when the last one drawing on it disconnects, the device gets back what it had.
+  Nothing drawn in Direct is saved as your lighting.
+- A device plugged in or unplugged is announced to the programs connected, which ask for the list
+  again.
+
+OpenRGB can drive Razer devices itself, which would have two programs writing to one device: in its
+settings, under *Supported Devices*, untick its Razer entries. If OpenRGB's own SDK server is
+running, it holds port 6742, and Studio and `openrazer-win integration` say so; choose another port
+in Studio, or `openrazer-win integration openrgb on --port 6743`, and connect to that one.
+
+The daemon speaks the SDK's protocol up to version 5. OpenRGB 1.0 and later speak 6 and fall back
+to 5 here, as they do with any older server; `openrgb-python` speaks 4. Profiles kept on the server
+are not offered — the list is empty — because profiles are Studio's. A device with nothing to
+colour LED by LED, such as an LED that is only on or off, has its effects but no Direct, and a
+headset with no lights at all is not listed.
+
 ## How it works
 
 The Linux stack is a kernel module plus a D-Bus daemon. Neither is available on Windows, so each
@@ -403,7 +441,7 @@ against every known product id, and emits a small program per (attribute, device
  {"op": "send"}]
 ```
 
-609 distinct recipes cover all 276 USB devices. `openrazer_win/devices/recipes.py` interprets them at
+637 distinct recipes cover all 286 USB devices. `openrazer_win/devices/recipes.py` interprets them at
 runtime. Tracking a new upstream release means re-running the transpiler, not rewriting Python.
 
 **The device database** comes from the same place: `tools/extract_device_db.py` imports upstream's
@@ -416,18 +454,19 @@ to have a backlight it does not have.
 
 | Category | Devices |
 |---|---:|
-| Mice | 118 |
-| Keyboards & laptops | 117 |
-| Accessories (docks, stands, ARGB controllers) | 17 |
+| Mice | 123 |
+| Keyboards & laptops | 120 |
+| Accessories (docks, stands, ARGB controllers) | 18 |
 | Headsets (Kraken protocol) | 8 |
 | Headsets (Bluetooth LE) | 1 |
 | Headsets (BlackShark V2 HyperSpeed) | 2 |
+| Headsets (BlackShark V2 Pro, 2023) | 1 |
 | Headsets (BlackShark V3 X HyperSpeed) | 4 |
 | Headsets (Barracuda X) | 1 |
 | Mousepads | 8 |
 | Keypads | 7 |
 | eGPU enclosures | 2 |
-| **Total** | **285** |
+| **Total** | **295** |
 
 The **DeathAdder 3.5G** and its Black edition need a driver first. They take their settings
 through a USB request that Windows' own driver will not send, so `openrazer-win driver install`
@@ -436,7 +475,7 @@ a UAC prompt. It downloads libusb-win32 1.4.0.2 from its GitHub release, checks 
 a pinned hash, and filters these two mice only; the mouse keeps working as a mouse.
 `openrazer-win driver remove` takes it off again.
 
-169 have addressable matrices; 90 report battery level. The full searchable list is
+175 have addressable matrices; 98 report battery level. The full searchable list is
 [on the documentation site](https://ar4ikov.github.io/openrazer-win/#devices), or run
 `openrazer-win supported`.
 
@@ -643,6 +682,7 @@ each product id is in the database.
 | Nothing at all listed | Only Razer devices (vendor `1532`) are handled. |
 | The control panel says the daemon did not start | It shows what the daemon printed; the same is in `%LOCALAPPDATA%\openrazer-win\daemon-start.log`. |
 | Devices do nothing after the daemon starts with Windows | `openrazer-win daemon status` lists devices still waiting to be set up; the daemon keeps retrying them. If it reports an older version, `openrazer-win daemon restart`. |
+| OpenRGB lists no Razer devices from here | `openrazer-win integration` says whether the daemon is listening and on which port, and who is connected. Connect from OpenRGB's *SDK Client* tab to `127.0.0.1` and that port. |
 | A game made for Razer Chroma lights nothing | `openrazer-win integration` says whether games can reach the daemon, and which is showing something. Add the game under *Integrations › Games* in Studio and restart it. A game built on Razer's newer SDK, which checks Razer's signature, cannot be lit. |
 | Macro keys do nothing | `openrazer-win macro` says whether the keyboard's keys are being handled; `openrazer-win macro watch` shows whether its key report arrives at all. |
 
@@ -655,7 +695,7 @@ pip install -e ".[dev]"
 
 pytest                              # 418 tests, no hardware needed
 ruff check .
-python tools/simulate_devices.py    # every capability of all 276 USB devices
+python tools/simulate_devices.py    # every capability of all 286 USB devices
 ```
 
 OpenRazer Studio and its installer are a Rust workspace in `studio/` — `core` (the daemon's

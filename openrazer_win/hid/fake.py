@@ -280,11 +280,66 @@ def _single_profile_seed() -> dict:
 #: Products whose onboard memory has no profile list.
 SINGLE_PROFILE_PIDS = frozenset({0x007A, 0x007B})
 
+#: Mice that ignore the plain DPI command and only go by the DPI stages of
+#: their active profile: the Basilisk V4 Pro, wired and on its receiver
+#: (openrazer/openrazer#2975).  A DPI write leaves them as they were, and the
+#: DPI they report is the active stage's.
+STAGE_DPI_PIDS = frozenset({0x00E2, 0x00E3})
+
 
 #: Onboard-memory commands (class 0x02 bindings, 0x05 profiles, 0x06 macro reads).
 ONBOARD_COMMANDS = frozenset(((0x02, 0x84), (0x02, 0x8C), (0x02, 0x0C),
                               (0x05, 0x81), (0x05, 0x84), (0x05, 0x88), (0x05, 0x04),
                               (0x06, 0x8B), (0x06, 0x8C), (0x06, 0x88), (0x06, 0x89)))
+
+
+class FakeBlackSharkV2Pro:
+    """A BlackShark V2 Pro (2023)'s receiver and the headset behind it (issue #32).
+
+    "PA" frames in, "PI" replies out, written through the interrupt endpoint.
+    The headset answers only once the receiver is in remote mode, as the real
+    one does after its link dozes.
+    """
+
+    def __init__(self):
+        from ..protocol import blackshark_v2pro as v2pro
+        self.protocol = v2pro
+        #: Off means the receiver is there and the headset does not answer it.
+        self.on = True
+        self.remote = False
+        self.registers = {0x21: 64, 0x2A: 0, 0x2C: 15, 0x18: 0, 0x19: 7, 0x27: 0, 0x55: 0,
+                          0x02: 2}
+        self.frames: list = []
+
+    def write(self, data: bytes) -> list:
+        v2pro = self.protocol
+        self.frames.append(bytes(data))
+        if data[5:7] != b'PA':
+            return []
+        family, length = data[7], data[9]
+        body = data[10:10 + length]
+        if family == v2pro.FAMILY_RECEIVER and body[:1] == bytes((v2pro.REMOTE_MODE,)):
+            self.remote = body[1:2] == b'\x01'
+            return []
+        if family != v2pro.FAMILY_HEADSET or not self.remote or not self.on:
+            return []
+        register = body[0]
+        if register & v2pro.WRITE:
+            count = body[2]
+            if count:
+                self.registers[register & ~v2pro.WRITE] = body[3]
+            return [self._reply(register, b'\x00')]
+        value = self.registers.get(register)
+        if value is None:
+            return []
+        return [self._reply(register, bytes((value,)) if register != 0x02 else bytes((2, 6)) + bytes(22))]
+
+    @staticmethod
+    def _reply(register: int, data: bytes) -> bytes:
+        body = bytes((0x00, register, 0x01, len(data))) + data
+        report = bytes((0x02, 13 + len(data), 0x50, 0x49, 0x08, 0xCE, 0x2D, 0x83, 0x03, 0x00,
+                        len(body) - 1)) + body
+        return report.ljust(64, b'\x00')
 
 
 class FakeBarracuda:
@@ -481,6 +536,18 @@ class FakeDeviceState:
         self.led_rgb: dict = {}
         self.dpi = (1800, 1800)
         self.dpi_stages = (1, [(800, 800), (1800, 1800), (3200, 3200)])
+        #: The DPI is the active stage's, and the plain DPI command does nothing.
+        self.dpi_from_stages = False
+        #: The wheel's mode on the newer command (class 0x02, 0x30 / 0xB0).
+        self.scroll_mode = 0
+        #: The sensor (class 0x0B): on, its lift mode and value, the two levels
+        #: of an asymmetric cut-off as sent, and the rotation as sent.
+        self.sensor_state = 0
+        self.sensor_lift = (0x01, 0x00)
+        self.sensor_levels = (0x0C, 0x0B)
+        self.sensor_rotation = (0x00, 0x00)
+        #: A mouse that says yes to a lift mode and keeps the one it had.
+        self.ignore_lift = False
         self.poll_rate = 500
         #: The arguments of the two keyswitch optimization commands, kept apart
         #: so a test can tell a keyboard that was only sent one of them.  A
@@ -650,12 +717,13 @@ class FakeRazerDevice:
         #: guess, as nobody has read the descriptor out on Windows.
         v3x = product_id in blackshark_v3x.PRODUCT_IDS
         tunnel = product_id in barracuda.PRODUCT_IDS
+        v2pro = product_id == 0x0555
         self.headset_info = HidDeviceInfo(
             path=self.info.path + '&headset',
             vendor_id=vendor_id,
             product_id=product_id,
             interface=0 if v3x else blackshark.INTERFACE,
-            usage_page=0xFF82 if v3x else 0xFF00 if tunnel else blackshark.USAGE_PAGE,
+            usage_page=0xFF82 if v3x else 0xFF00 if (tunnel or v2pro) else blackshark.USAGE_PAGE,
             usage=0x0001,
             feature_length=blackshark_v3x.REPORT_SIZE if v3x else 0,
             input_length=blackshark.REPORT_SIZE,
@@ -673,11 +741,14 @@ class FakeRazerDevice:
             serial or 'FAKE{0:010d}'.format(next(_SERIAL_COUNTER)))
         if product_id in SINGLE_PROFILE_PIDS:
             self.state.onboard = _single_profile_seed()
+        self.state.dpi_from_stages = product_id in STAGE_DPI_PIDS
         if headset and v3x:
             self.headset = FakeHeadsetV3X(self.state.serial,
                                           product_id in blackshark_v3x.WIRED_PRODUCT_IDS)
         elif headset and tunnel:
             self.headset = FakeBarracuda(self.input_reports.put)
+        elif headset and v2pro:
+            self.headset = FakeBlackSharkV2Pro()
         elif headset:
             self.headset = FakeHeadset(self.state.serial,
                                        product_id == blackshark.PID_WIRED)
@@ -775,12 +846,38 @@ class FakeRazerDevice:
             rgb = state.led_rgb.get(args[1], (0, 0, 0))
             response.set_arguments(2, rgb)
         elif (cls, cmd) == (0x04, 0x05):  # set dpi
-            state.dpi = ((args[1] << 8) | args[2], (args[3] << 8) | args[4])
+            if not state.dpi_from_stages:
+                state.dpi = ((args[1] << 8) | args[2], (args[3] << 8) | args[4])
         elif (cls, cmd) == (0x04, 0x85):  # get dpi
-            response.set_argument(1, (state.dpi[0] >> 8) & 0xFF)
-            response.set_argument(2, state.dpi[0] & 0xFF)
-            response.set_argument(3, (state.dpi[1] >> 8) & 0xFF)
-            response.set_argument(4, state.dpi[1] & 0xFF)
+            dpi = state.dpi
+            if state.dpi_from_stages:
+                active, stages = state.dpi_stages
+                dpi = stages[active - 1] if 1 <= active <= len(stages) else dpi
+            response.set_argument(1, (dpi[0] >> 8) & 0xFF)
+            response.set_argument(2, dpi[0] & 0xFF)
+            response.set_argument(3, (dpi[1] >> 8) & 0xFF)
+            response.set_argument(4, dpi[1] & 0xFF)
+        elif (cls, cmd) == (0x02, 0x30):  # set scroll mode (newer command)
+            state.scroll_mode = args[1]
+        elif (cls, cmd) == (0x02, 0xB0):
+            response.set_argument(1, state.scroll_mode)
+        elif (cls, cmd) == (0x0B, 0x03):  # sensor on or off
+            state.sensor_state = args[2]
+        elif (cls, cmd) == (0x0B, 0x83):
+            response.set_argument(2, state.sensor_state)
+        elif (cls, cmd) == (0x0B, 0x0B):  # lift mode
+            if not state.ignore_lift:
+                state.sensor_lift = (args[2], args[3])
+        elif (cls, cmd) == (0x0B, 0x8B):
+            response.set_arguments(2, state.sensor_lift)
+        elif (cls, cmd) == (0x0B, 0x05):  # lift-off and landing levels
+            state.sensor_levels = (args[2], args[3])
+        elif (cls, cmd) == (0x0B, 0x85):  # ... a byte later than they are written
+            response.set_arguments(2, (0x02,) + state.sensor_levels)
+        elif (cls, cmd) == (0x0B, 0x14):  # sensor rotation
+            state.sensor_rotation = (args[1], args[2])
+        elif (cls, cmd) == (0x0B, 0x94):
+            response.set_arguments(1, state.sensor_rotation)
         elif (cls, cmd) == (0x04, 0x01):  # set dpi (byte form)
             state.dpi = (args[0] * 100, args[1] * 100)
         elif (cls, cmd) == (0x04, 0x81):

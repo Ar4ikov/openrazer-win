@@ -58,10 +58,19 @@ pub struct Device {
 pub struct Detail {
     pub caps: Option<Value>,
     pub battery: Option<f64>,
+    /// When `battery` is the last real reading rather than what the device
+    /// says now (it says 0% while switched off), when it was taken (issue #30).
+    pub battery_seen: Option<u64>,
     pub charging: Option<bool>,
     pub dpi: Option<(i64, i64)>,
     pub dpi_stages: Option<(i64, Vec<(i64, i64)>)>,
     pub poll_rate: Option<i64>,
+    /// The scroll wheel's mode, and its acceleration and Smart Reel switches.
+    pub scroll_mode: Option<i64>,
+    pub scroll_acceleration: Option<bool>,
+    pub smart_reel: Option<bool>,
+    /// The sensor's rotation and lift-off distances, on a mouse that has them.
+    pub sensor: Option<Value>,
     pub idle_time: Option<i64>,
     pub low_battery: Option<f64>,
     pub game_mode: Option<bool>,
@@ -156,8 +165,8 @@ pub enum Command {
     /// Put libusb-win32's filter driver on the DeathAdder 3.5G, or take it off
     /// (issue #29). Asks for administrator rights.
     Driver { install: bool },
-    /// Switch one of the daemon's integrations on or off.
-    Integration { name: String, enabled: bool },
+    /// Switch one of the daemon's integrations on or off; OpenRGB's also to another port.
+    Integration { name: String, enabled: bool, port: Option<u16> },
     /// Change Snap Tap: whichever of `snaptap.set`'s parameters are given.
     SnapTap(Value),
 }
@@ -185,7 +194,7 @@ pub fn spawn(shared: Shared, repaint: impl Fn() + Send + 'static) -> Sender<Comm
     std::thread::Builder::new()
         .name("daemon".into())
         .spawn(move || {
-            Worker { shared, client: None, battery_at: HashMap::new(), slow_at: None, repaint: Box::new(repaint) }.run(rx)
+            Worker { shared, client: None, battery_at: HashMap::new(), batteries: crate::batterylog::BatteryLog::load(), slow_at: None, repaint: Box::new(repaint) }.run(rx)
         })
         .expect("the worker thread starts");
     tx
@@ -195,6 +204,8 @@ struct Worker {
     shared: Shared,
     client: Option<Client>,
     battery_at: HashMap<String, Instant>,
+    /// The last real battery reading of each device.
+    batteries: crate::batterylog::BatteryLog,
     slow_at: Option<Instant>,
     repaint: Box<dyn Fn() + Send>,
 }
@@ -470,14 +481,37 @@ impl Worker {
                 self.update(serial, |d| d.poll_rate = rate.as_i64());
             }
         }
+        if caps["scroll_mode"] == true {
+            if let Ok(mode) = self.with(|c| c.device(serial, "get_scroll_mode", vec![], None)) {
+                self.update(serial, |d| d.scroll_mode = mode.as_i64());
+            }
+        }
+        if caps["scroll_acceleration"] == true {
+            if let Ok(on) = self.with(|c| c.device(serial, "get_scroll_acceleration", vec![], None)) {
+                self.update(serial, |d| d.scroll_acceleration = on.as_bool());
+            }
+        }
+        if caps["scroll_smart_reel"] == true {
+            if let Ok(on) = self.with(|c| c.device(serial, "get_scroll_smart_reel", vec![], None)) {
+                self.update(serial, |d| d.smart_reel = on.as_bool());
+            }
+        }
+        if caps["sensor"].is_object() {
+            if let Ok(sensor) = self.with(|c| c.device(serial, "get_sensor", vec![], None)) {
+                self.update(serial, |d| d.sensor = Some(sensor));
+            }
+        }
     }
 
     fn read_power(&mut self, serial: &str, settings: bool) {
         let Some(caps) = self.caps(serial) else { return };
         if caps["battery"] == true {
-            if let Ok(level) = self.with(|c| c.device(serial, "get_battery_level", vec![], None)) {
-                self.update(serial, |d| d.battery = level.as_f64());
-            }
+            let level = self.with(|c| c.device(serial, "get_battery_level", vec![], None)).ok().and_then(|v| v.as_f64());
+            let (shown, seen) = self.batteries.take(serial, level, crate::batterylog::now());
+            self.update(serial, |d| {
+                d.battery = shown;
+                d.battery_seen = seen;
+            });
             if let Ok(charging) = self.with(|c| c.device(serial, "is_charging", vec![], None)) {
                 self.update(serial, |d| d.charging = charging.as_bool());
             }
@@ -620,8 +654,12 @@ impl Worker {
                 self.read_software();
                 self.load_persistence();
             }
-            Command::Integration { name, enabled } => {
-                let result = self.with(|c| c.call("integration.set", json!({ "name": name, "enabled": enabled })));
+            Command::Integration { name, enabled, port } => {
+                let mut params = json!({ "name": name, "enabled": enabled });
+                if let Some(port) = port {
+                    params["port"] = json!(port);
+                }
+                let result = self.with(|c| c.call("integration.set", params));
                 self.report(&result, None);
                 if let Ok(status) = result {
                     self.shared.lock().unwrap().integrations = status;

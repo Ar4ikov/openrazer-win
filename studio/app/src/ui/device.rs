@@ -6,7 +6,7 @@ use super::app::{draw_picture, kind_label, scroll, App};
 use crate::settings::AppRule;
 use crate::worker::{Command, Device, Snapshot, Then};
 use egui::{vec2, Align, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke};
-use openrazer_studio_core::theme::{self, icon, ACCENT, BORDER, SURFACE_HI, TEXT, TEXT_DIM};
+use openrazer_studio_core::theme::{self, icon, ACCENT, BORDER, SURFACE_HI, TEXT, TEXT_DIM, TEXT_FAINT};
 use openrazer_studio_core::widgets::{self, Button, IconButton};
 use openrazer_studio_core::{t, tf};
 use serde_json::json;
@@ -77,9 +77,131 @@ pub struct DeviceUi {
     pub onboard_hypershift: bool,
 }
 
-/// A profile is lighting, so a device with none has nothing to put in one.
+/// The labels of the scroll wheel's modes, in the order the device numbers them.
+fn scroll_mode_labels(modes: &[i64]) -> Vec<(i64, String)> {
+    // With a third mode the steps tell the two tactile ones apart.
+    let fine = modes.contains(&2);
+    modes
+        .iter()
+        .map(|&mode| {
+            let label = match mode {
+                0 if fine => t("Tactile, 24 steps"),
+                0 => t("Tactile"),
+                1 => t("Free spin"),
+                2 => t("Tactile, 48 steps"),
+                _ => return (mode, mode.to_string()),
+            };
+            (mode, label.to_string())
+        })
+        .collect()
+}
+
+/// The wheel: tactile or free spin, and the switches some mice add to it.
+fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut super::edit::DeviceEdit, send: &mut Vec<Command>) {
+    let modes: Vec<i64> = caps["scroll_modes"].as_array().map(|m| m.iter().filter_map(serde_json::Value::as_i64).collect()).unwrap_or_else(|| vec![0, 1]);
+    let call = |method: &str, value: serde_json::Value| Command::Call { serial: serial.to_string(), method: method.into(), args: vec![value], zone: None, then: Then::Performance };
+    widgets::panel(ui, t("Scroll wheel"), |ui| {
+        let labels = scroll_mode_labels(&modes);
+        let mode = edit.scroll_mode.unwrap_or(-1);
+        widgets::row(ui, t("Scrolling"), t("Tactile scrolls in steps you can feel. Free spin lets the wheel run on by itself."), |ui| {
+            // A list, as "Free spin" and the steps do not fit side by side in every language.
+            let shown = labels.iter().find(|(m, _)| *m == mode).map_or("—".to_string(), |(_, label)| label.clone());
+            let mut picked = None;
+            widgets::select(ui, ("scroll-mode", serial), shown, 200.0, |ui| {
+                for (value, label) in &labels {
+                    if widgets::option(ui, *value == mode, label).clicked() {
+                        picked = Some(*value);
+                    }
+                }
+            });
+            if let Some(mode) = picked.filter(|p| *p != mode) {
+                edit.scroll_mode = Some(mode);
+                send.push(call("set_scroll_mode", json!(mode)));
+            }
+        });
+        if caps["scroll_acceleration"] == true {
+            let mut on = edit.scroll_acceleration.unwrap_or(false);
+            if widgets::toggle_row(ui, t("Scroll acceleration"), t("The faster you turn the wheel, the further the page moves."), &mut on) {
+                edit.scroll_acceleration = Some(on);
+                send.push(call("set_scroll_acceleration", json!(on)));
+            }
+        }
+        if caps["scroll_smart_reel"] == true {
+            let mut on = edit.smart_reel.unwrap_or(false);
+            if widgets::toggle_row(ui, t("Smart Reel"), t("A hard flick switches the wheel to free spin, and it goes back to tactile when it slows down."), &mut on) {
+                edit.smart_reel = Some(on);
+                send.push(call("set_scroll_smart_reel", json!(on)));
+            }
+        }
+    });
+}
+
+/// The sensor: which way is up, and how far from the pad it stops tracking.
+fn sensor(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut super::edit::DeviceEdit, later: &mut Vec<(String, Command)>) {
+    let Some(mut sensor) = edit.sensor else { return };
+    let range = |key: &str, default: [f64; 2]| {
+        let at = |i: usize| caps["sensor"][key][i].as_f64().unwrap_or(default[i]);
+        at(0)..=at(1)
+    };
+    let call = |method: &str, args: Vec<serde_json::Value>| Command::Call { serial: serial.to_string(), method: method.into(), args, zone: None, then: Then::Performance };
+    let before = sensor;
+    widgets::panel(ui, t("Sensor"), |ui| {
+        let mut degrees = sensor.rotation as f64;
+        widgets::row(ui, t("Rotation"), t("Turns the pointer's movement, for a mouse held at an angle. 0° is straight."), |ui| {
+            if widgets::slider_field(ui, ("rotation", serial), &mut degrees, range("rotation", [-44.0, 44.0]), 1.0, 0, "°", 88.0) {
+                sensor.rotation = degrees.round() as i64;
+            }
+        });
+        widgets::divider(ui);
+        widgets::toggle_row(ui, t("Asymmetric cut-off"), t("A distance each for lifting the mouse and for putting it down."), &mut sensor.asymmetric);
+        if sensor.asymmetric {
+            let (mut lift_off, mut landing) = (sensor.lift_off as f64, sensor.landing as f64);
+            widgets::row(ui, t("Lift-off distance"), t("Lifted above this, the mouse stops tracking."), |ui| {
+                if widgets::slider_field(ui, ("lift-off", serial), &mut lift_off, range("lift_off", [2.0, 26.0]), 1.0, 0, "", 88.0) {
+                    sensor.set_lift_off(lift_off.round() as i64);
+                }
+            });
+            widgets::row(ui, t("Landing distance"), t("Put down below this, it tracks again. Always below the lift-off distance."), |ui| {
+                if widgets::slider_field(ui, ("landing", serial), &mut landing, range("landing", [1.0, 25.0]), 1.0, 0, "", 88.0) {
+                    sensor.set_landing(landing.round() as i64);
+                }
+            });
+        } else {
+            let range = range("distance", [1.0, 3.0]);
+            let distances: Vec<(i64, String)> = (*range.start() as i64..=*range.end() as i64).map(|mm| (mm, tf("{} mm", &[&mm]))).collect();
+            widgets::row(ui, t("Lift-off distance"), t("Lifted above this, the mouse stops tracking."), |ui| {
+                widgets::segmented(ui, &distances, &mut sensor.distance);
+            });
+        }
+    });
+    if sensor == before {
+        return;
+    }
+    // Back to one distance, with none known to go back to: the middle one.
+    if !sensor.asymmetric && sensor.distance == 0 {
+        sensor.distance = 2;
+    }
+    edit.sensor = Some(sensor);
+    if sensor.rotation != before.rotation {
+        later.push((format!("rotation:{serial}"), call("set_sensor_rotation", vec![json!(sensor.rotation)])));
+    }
+    let cutoff = |s: &super::edit::SensorEdit| (s.asymmetric, s.lift_off, s.landing, s.distance);
+    if cutoff(&sensor) != cutoff(&before) {
+        let command = if sensor.asymmetric {
+            call("set_asymmetric_cutoff", vec![json!(sensor.lift_off), json!(sensor.landing)])
+        } else {
+            call("set_lift_off_distance", vec![json!(sensor.distance)])
+        };
+        later.push((format!("cutoff:{serial}"), command));
+    }
+}
+
+/// A profile is lighting, DPI, polling rate and the keyswitch mode: a device
+/// with none of them has nothing to put in one.
 fn keeps_profiles(caps: Option<&serde_json::Value>) -> bool {
-    !caps.is_some_and(|c| c["zones"].as_object().is_some_and(|z| z.is_empty()))
+    !caps.is_some_and(|c| {
+        c["zones"].as_object().is_some_and(|z| z.is_empty()) && !["dpi", "poll_rate", "keyswitch_optimization"].iter().any(|key| c[*key] == true)
+    })
 }
 
 fn tabs_for(device: &Device, snap: &Snapshot) -> Vec<Tab> {
@@ -87,7 +209,7 @@ fn tabs_for(device: &Device, snap: &Snapshot) -> Vec<Tab> {
     let caps = detail.and_then(|d| d.caps.as_ref());
     let mut tabs = vec![];
     if let Some(caps) = caps {
-        if caps["dpi"] == true || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || super::snaptap::shown_on(device) {
+        if caps["dpi"] == true || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object() || super::snaptap::shown_on(device) {
             tabs.push(Tab::Performance);
         }
         if caps["zones"].as_object().is_some_and(|z| !z.is_empty()) {
@@ -185,8 +307,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
             ui.allocate_ui_with_layout(vec2(text_width, 22.0), Layout::left_to_right(Align::Center), |ui| {
                 ui.set_min_height(22.0);
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if let Some(level) = detail.and_then(|d| d.battery) {
-                    super::widgets::battery(ui, level, detail.and_then(|d| d.charging).unwrap_or(false));
+                if let Some(detail) = detail {
+                    super::widgets::battery_of(ui, detail);
                 }
                 if let Some(effect) = snap.software.get(&device.serial) {
                     widgets::badge(ui, super::effects::label(effect), ACCENT);
@@ -222,7 +344,7 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
     let mut later: Vec<(String, Command)> = Vec::new();
     let edit = app.edits.entry(serial.clone()).or_default();
     let has_dpi = caps["dpi"] == true;
-    let has_side = caps["dpi_stages"] == true && edit.stages.is_some() || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true;
+    let has_side = caps["dpi_stages"] == true && edit.stages.is_some() || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object();
     if !has_dpi && !has_side {
         return; // a keyboard here only for Snap Tap, below
     }
@@ -298,6 +420,10 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                     later.push((format!("dpi:{serial}"), Command::Call { serial: serial.clone(), method: "set_dpi".into(), args: vec![json!(x), json!(y)], zone: None, then: Then::Nothing }));
                 }
             });
+        }
+        // Under the sensitivity it goes with.
+        if column == 0 && caps["sensor"].is_object() {
+            sensor(ui, &caps, &serial, edit, &mut later);
         }
         if side {
             if caps["dpi_stages"] == true {
@@ -379,13 +505,31 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                 widgets::panel(ui, t("Polling rate"), |ui| {
                     let rates: Vec<(i64, String)> = caps["supported_poll_rates"].as_array().map(|r| r.iter().filter_map(|v| v.as_i64()).map(|v| (v, format!("{v} Hz"))).collect()).unwrap_or_default();
                     let mut rate = edit.poll_rate.unwrap_or(0);
-                    widgets::row(ui, t("Polling rate"), t("How often the mouse reports to the PC. Higher is smoother; on a wireless mouse it costs battery."), |ui| {
-                        if widgets::segmented(ui, &rates, &mut rate) {
+                    widgets::row(ui, t("Polling rate"), t("How often the device reports to the PC. Higher is smoother; on a wireless device it costs battery."), |ui| {
+                        // Up to 8000 Hz there are six, which do not fit side by side.
+                        let changed = if rates.len() > 4 {
+                            let shown = rates.iter().find(|(v, _)| *v == rate).map_or("—".to_string(), |(_, label)| label.clone());
+                            let mut picked = None;
+                            widgets::select(ui, ("poll-rate", &serial), shown, 160.0, |ui| {
+                                for (value, label) in &rates {
+                                    if widgets::option(ui, *value == rate, label).clicked() {
+                                        picked = Some(*value);
+                                    }
+                                }
+                            });
+                            picked.filter(|p| *p != rate).inspect(|p| rate = *p).is_some()
+                        } else {
+                            widgets::segmented(ui, &rates, &mut rate)
+                        };
+                        if changed {
                             edit.poll_rate = Some(rate);
                             send.push(Command::Call { serial: serial.clone(), method: "set_poll_rate".into(), args: vec![json!(rate)], zone: None, then: Then::Performance });
                         }
                     });
                 });
+            }
+            if caps["scroll_mode"] == true {
+                scroll_wheel(ui, &caps, &serial, edit, &mut send);
             }
             // A keyboard's own settings: another one goes in as a second row.
             if caps["keyswitch_optimization"] == true {
@@ -437,7 +581,10 @@ fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                         ui.label(RichText::new(format!("{level:.0}%")).font(theme::heavy(40.0)).color(colour));
                         ui.vertical(|ui| {
                             ui.add_space(12.0);
-                            ui.label(RichText::new(if charging { t("charging") } else { t("on battery") }).color(TEXT_DIM));
+                            match detail.battery_seen {
+                                Some(at) => ui.label(RichText::new(tf("last reported {}", &[&crate::batterylog::ago(at, crate::batterylog::now())])).color(TEXT_FAINT)),
+                                None => ui.label(RichText::new(if charging { t("charging") } else { t("on battery") }).color(TEXT_DIM)),
+                            };
                         });
                     });
                     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
