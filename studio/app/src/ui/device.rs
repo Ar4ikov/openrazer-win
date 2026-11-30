@@ -196,9 +196,12 @@ fn sensor(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut 
     }
 }
 
-/// A profile is lighting, so a device with none has nothing to put in one.
+/// A profile is lighting, DPI, polling rate and the keyswitch mode: a device
+/// with none of them has nothing to put in one.
 fn keeps_profiles(caps: Option<&serde_json::Value>) -> bool {
-    !caps.is_some_and(|c| c["zones"].as_object().is_some_and(|z| z.is_empty()))
+    !caps.is_some_and(|c| {
+        c["zones"].as_object().is_some_and(|z| z.is_empty()) && !["dpi", "poll_rate", "keyswitch_optimization"].iter().any(|key| c[*key] == true)
+    })
 }
 
 fn tabs_for(device: &Device, snap: &Snapshot) -> Vec<Tab> {
