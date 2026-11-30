@@ -279,16 +279,37 @@ class RazerDevice:
     # -- device information ------------------------------------------------
     @property
     def serial(self) -> str:
-        """The device serial, cached after the first successful read."""
+        """The device serial, cached after the first read.
+
+        A device that doesn't answer -- a wireless mouse asleep as the daemon
+        starts -- goes by a stand-in made of its USB ids until `retry_serial`
+        gets an answer.
+        """
         if self._serial is None:
-            try:
-                env = self.run('read:device_serial', require_response=True)
-                raw = bytes(env.response.arguments[:22])
-                text = raw.split(b'\x00')[0].decode('ascii', 'ignore').strip()
-                self._serial = text or self._fallback_serial()
-            except (RecipeError, DeviceError):
-                self._serial = self._fallback_serial()
+            self._serial = self._read_serial() or self._fallback_serial()
         return self._serial
+
+    def _read_serial(self) -> Optional[str]:
+        try:
+            env = self.run('read:device_serial', require_response=True)
+        except (RecipeError, DeviceError):
+            return None
+        raw = bytes(env.response.arguments[:22])
+        return raw.split(b'\x00')[0].decode('ascii', 'ignore').strip() or None
+
+    def retry_serial(self) -> bool:
+        """Ask a device that goes by a stand-in for its serial again.
+
+        True if it answered, and is known by its serial from here on: what is
+        saved for it is filed under that.
+        """
+        if self.serial != self._fallback_serial() or not self.supports('read:device_serial'):
+            return False
+        found = self._read_serial()
+        if found is None:
+            return False
+        self._serial = found
+        return True
 
     def _fallback_serial(self) -> str:
         return 'RZ{0:04X}{1:04X}'.format(self.info.vid, self.info.pid)

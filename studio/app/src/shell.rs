@@ -18,26 +18,39 @@ pub const WINDOW_TITLE: &str = "OpenRazer Studio";
 #[cfg(windows)]
 mod win {
     use super::WINDOW_TITLE;
-    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, POINT};
+    use std::ffi::c_void;
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, POINT, RECT};
+    use windows_sys::Win32::Graphics::Dwm::{
+        DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    };
     use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::Shell::{
+        Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_TIP, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW,
+        NOTIFYICON_VERSION_4,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowLongPtrW, GetWindowPlacement, IsIconic, SetForegroundWindow, SetWindowLongPtrW,
-        SetWindowPlacement, ShowWindow, GWL_EXSTYLE, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, WINDOWPLACEMENT,
-        WPF_SETMINPOSITION, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+        CreateWindowExW, DestroyWindow, FindWindowW, GetWindow, GetWindowLongPtrW, GetWindowPlacement, IsIconic, IsWindowVisible, LoadIconW,
+        SetForegroundWindow, SetWindowLongPtrW, SetWindowPlacement, ShowWindow, SystemParametersInfoW, GWL_EXSTYLE, GW_HWNDPREV, HWND_MESSAGE,
+        IDI_WARNING, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, WINDOWPLACEMENT, WPF_SETMINPOSITION, WS_EX_APPWINDOW,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
 
     fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    fn window() -> Option<HWND> {
-        let title = wide(WINDOW_TITLE);
+    fn find(title: &str) -> Option<HWND> {
+        let title = wide(title);
         let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
         if hwnd.is_null() {
             None
         } else {
             Some(hwnd)
         }
+    }
+
+    fn window() -> Option<HWND> {
+        find(WINDOW_TITLE)
     }
 
     /// True if this is the only control panel in the session.
@@ -83,6 +96,117 @@ mod win {
         }
     }
 
+    /// A window's edges as they are seen, without the invisible border around them.
+    fn edges(hwnd: HWND) -> Option<RECT> {
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let size = std::mem::size_of::<RECT>() as u32;
+        let got = unsafe { DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS as u32, (&raw mut rect).cast::<c_void>(), size) };
+        (got >= 0).then_some(rect)
+    }
+
+    /// Whether `hwnd` is an ordinary window lying over `ours`: not the
+    /// taskbar, the tray's own flyout or an overlay, which are always on top.
+    fn in_the_way(hwnd: HWND, ours: &RECT) -> bool {
+        unsafe {
+            if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+                return false;
+            }
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            if style & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT) != 0 {
+                return false;
+            }
+            // On another virtual desktop, or an app Windows has suspended.
+            let mut cloaked = 0u32;
+            DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, (&raw mut cloaked).cast::<c_void>(), 4);
+            if cloaked != 0 {
+                return false;
+            }
+        }
+        edges(hwnd).is_some_and(|r| r.left < ours.right && ours.left < r.right && r.top < ours.bottom && ours.top < r.bottom)
+    }
+
+    /// A click on the tray icon: the window goes back to the tray if it is in
+    /// plain sight, and comes up if it is not.
+    pub fn toggle() {
+        let in_sight = window().is_some_and(|hwnd| {
+            let shown = unsafe { !parked(hwnd) && IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 };
+            shown && edges(hwnd).is_some_and(|ours| {
+                let above = |hwnd| Some(unsafe { GetWindow(hwnd, GW_HWNDPREV) }).filter(|hwnd| !hwnd.is_null());
+                // Windows come and go while they are walked: not for ever.
+                !std::iter::successors(above(hwnd), |hwnd| above(*hwnd)).take(1000).any(|hwnd| in_the_way(hwnd, &ours))
+            })
+        });
+        if in_sight {
+            hide();
+        } else {
+            show();
+        }
+    }
+
+    /// Windows 11's round corners on the window called `title`, which has no frame to have them.
+    pub fn round_corners(title: &str) {
+        if let Some(hwnd) = find(title) {
+            let round = DWMWCP_ROUND;
+            unsafe { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE as u32, (&raw const round).cast::<c_void>(), 4) };
+        }
+    }
+
+    /// Where a window of `size` points goes at the bottom of the main display, above the taskbar.
+    pub fn above_taskbar(size: egui::Vec2, pixels_per_point: f32) -> Option<egui::Pos2> {
+        let mut area = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: SPI_GETWORKAREA writes the one RECT it is given.
+        let got = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0) };
+        if got == 0 || pixels_per_point <= 0.0 {
+            return None;
+        }
+        let point = |pixels: i32| pixels as f32 / pixels_per_point;
+        Some(egui::pos2((point(area.left) + point(area.right) - size.x) / 2.0, point(area.bottom) - size.y - 48.0))
+    }
+
+    fn copy(into: &mut [u16], text: &str) {
+        let text: Vec<u16> = text.encode_utf16().take(into.len() - 1).collect();
+        into[..text.len()].copy_from_slice(&text);
+    }
+
+    /// A Windows notification: a warning icon is in the tray for as long as it
+    /// is up. On a thread of its own, which owns the window behind the icon.
+    pub fn notify(title: &str, text: &str) {
+        let (title, text) = (title.to_owned(), text.to_owned());
+        std::thread::spawn(move || {
+            let class = wide("STATIC");
+            // SAFETY: a message-only window of a class Windows has, made, used
+            // and destroyed on this thread; NOTIFYICONDATAW is plain data whose
+            // empty state is all zeroes.
+            unsafe {
+                let nothing = std::ptr::null_mut();
+                let hwnd = CreateWindowExW(0, class.as_ptr(), std::ptr::null(), 0, 0, 0, 0, 0, HWND_MESSAGE, nothing, nothing, std::ptr::null());
+                if hwnd.is_null() {
+                    return;
+                }
+                let mut data: NOTIFYICONDATAW = std::mem::zeroed();
+                data.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+                data.hWnd = hwnd;
+                data.uID = 1;
+                // The icon first: a notification asked for along with it is often dropped.
+                data.uFlags = NIF_ICON | NIF_TIP;
+                data.hIcon = LoadIconW(nothing, IDI_WARNING);
+                copy(&mut data.szTip, &title);
+                if Shell_NotifyIconW(NIM_ADD, &data) != 0 {
+                    data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+                    Shell_NotifyIconW(NIM_SETVERSION, &data);
+                    data.uFlags = NIF_INFO;
+                    data.dwInfoFlags = NIIF_WARNING;
+                    copy(&mut data.szInfoTitle, &title);
+                    copy(&mut data.szInfo, &text);
+                    Shell_NotifyIconW(NIM_MODIFY, &data);
+                    std::thread::sleep(std::time::Duration::from_secs(15));
+                    Shell_NotifyIconW(NIM_DELETE, &data);
+                }
+                DestroyWindow(hwnd);
+            }
+        });
+    }
+
     /// Put the window in the tray. See the top of this file for why it is
     /// parked, not hidden.
     pub fn hide() {
@@ -113,9 +237,15 @@ mod win {
     }
     pub fn show() {}
     pub fn hide() {}
+    pub fn toggle() {}
+    pub fn round_corners(_title: &str) {}
+    pub fn notify(_title: &str, _text: &str) {}
+    pub fn above_taskbar(_size: egui::Vec2, _pixels_per_point: f32) -> Option<egui::Pos2> {
+        None
+    }
 }
 
-pub use win::{claim_single_instance, hide, show};
+pub use win::{above_taskbar, claim_single_instance, hide, notify, round_corners, show, toggle};
 
 /// The program's icon: a green ring with a bright core, drawn rather than
 /// shipped, so the tray, the window and the executable all agree.
@@ -144,13 +274,19 @@ pub fn icon_rgba(size: u32) -> Vec<u8> {
 
 pub enum TrayAction {
     Open,
+    /// The icon was clicked.
+    Toggle,
     RestartDaemon,
     Quit,
 }
 
 /// The tray icon and its menu.  Must be built on the UI thread and kept alive.
 pub struct Tray {
-    _icon: tray_icon::TrayIcon,
+    icon: tray_icon::TrayIcon,
+    menu: tray_icon::menu::Menu,
+    /// The devices' lines at the top of the menu, and the line under them.
+    rows: Vec<tray_icon::menu::MenuItem>,
+    divider: tray_icon::menu::PredefinedMenuItem,
 }
 
 impl Tray {
@@ -165,7 +301,7 @@ impl Tray {
         menu.append_items(&[&open, &restart, &PredefinedMenuItem::separator(), &quit]).ok()?;
         let icon = Icon::from_rgba(icon_rgba(32), 32, 32).ok()?;
         let tray = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
+            .with_menu(Box::new(menu.clone()))
             .with_tooltip(WINDOW_TITLE)
             .with_icon(icon)
             .with_menu_on_left_click(false)
@@ -186,28 +322,65 @@ impl Tray {
         }));
         TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                on_action(TrayAction::Open);
+                on_action(TrayAction::Toggle);
             }
         }));
-        Some(Tray { _icon: tray })
+        Some(Tray { icon: tray, menu, rows: Vec::new(), divider: PredefinedMenuItem::separator() })
     }
 
-    /// What hovering the icon says. Windows shows 127 characters at most.
-    pub fn set_tooltip(&self, text: &str) {
-        let text: String = text.chars().take(127).collect();
-        let _ = self._icon.set_tooltip(Some(text));
+    /// Show each device's line at the top of the menu, and in the tooltip.
+    pub fn set_devices(&mut self, lines: &[String]) {
+        use tray_icon::menu::MenuItem;
+
+        let _ = self.icon.set_tooltip(Some(tooltip(lines)));
+        if !self.rows.is_empty() && lines.is_empty() {
+            let _ = self.menu.remove(&self.divider);
+        }
+        for row in self.rows.drain(lines.len().min(self.rows.len())..) {
+            let _ = self.menu.remove(&row);
+        }
+        for (row, line) in self.rows.iter().zip(lines) {
+            row.set_text(line);
+        }
+        let had = self.rows.len();
+        for (i, line) in lines.iter().enumerate().skip(had) {
+            // To be read, not clicked.
+            let row = MenuItem::new(line, false, None);
+            if self.menu.insert(&row, i).is_err() {
+                break;
+            }
+            self.rows.push(row);
+        }
+        if had == 0 && !self.rows.is_empty() {
+            let _ = self.menu.insert(&self.divider, self.rows.len());
+        }
     }
 }
 
-/// The tray icon's tooltip: Studio's name, then each device's battery (issue #30).
-pub fn tooltip(batteries: &[(String, f64, bool)]) -> String {
+/// The tray icon's tooltip: Studio's name, then each device's battery (issue
+/// #30). Windows shows 127 characters at most, so as many whole lines as fit.
+fn tooltip(lines: &[String]) -> String {
     let mut text = WINDOW_TITLE.to_string();
-    for (name, level, stale) in batteries {
-        let line = if *stale { format!("\n{name}: {level:.0}% ({})", t("last reported")) } else { format!("\n{name}: {level:.0}%") };
-        if text.chars().count() + line.chars().count() > 127 {
+    for line in lines {
+        if text.chars().count() + 1 + line.chars().count() > 127 {
             break;
         }
-        text.push_str(&line);
+        text.push('\n');
+        text.push_str(line);
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tooltip_is_cut_at_a_whole_line() {
+        let lines: Vec<String> = (0..9).map(|i| format!("Basilisk V3 Pro {i}: 80%")).collect();
+        let tip = tooltip(&lines);
+        assert!(tip.chars().count() <= 127 && tip.ends_with("80%"));
+        assert_eq!(tip.lines().next(), Some(WINDOW_TITLE));
+        assert_eq!(tooltip(&[]), WINDOW_TITLE);
+    }
 }

@@ -125,6 +125,8 @@ pub struct Snapshot {
     pub unreachable: Vec<(u16, String)>,
     /// The daemon's integrations: the accent colour, Chroma games.
     pub integrations: Value,
+    /// Every battery's last reading and last charge, connected or not.
+    pub batteries: crate::batterylog::BatteryLog,
     /// Snap Tap, as the daemon has it.
     pub snaptap: Value,
     /// Why the daemon refused the last change to the programs Snap Tap stays
@@ -167,6 +169,8 @@ pub enum Command {
     Driver { install: bool },
     /// Switch one of the daemon's integrations on or off; OpenRGB's also to another port.
     Integration { name: String, enabled: bool, port: Option<u16> },
+    /// Forget the battery of a device that is not connected.
+    ForgetBattery(String),
     /// Change Snap Tap: whichever of `snaptap.set`'s parameters are given.
     SnapTap(Value),
 }
@@ -212,6 +216,7 @@ struct Worker {
 
 impl Worker {
     fn run(mut self, rx: Receiver<Command>) {
+        self.shared.lock().unwrap().batteries = self.batteries.clone();
         let mut last_poll = Instant::now() - POLL;
         loop {
             let wait = POLL.saturating_sub(last_poll.elapsed());
@@ -507,13 +512,19 @@ impl Worker {
         let Some(caps) = self.caps(serial) else { return };
         if caps["battery"] == true {
             let level = self.with(|c| c.device(serial, "get_battery_level", vec![], None)).ok().and_then(|v| v.as_f64());
-            let (shown, seen) = self.batteries.take(serial, level, crate::batterylog::now());
-            self.update(serial, |d| {
-                d.battery = shown;
-                d.battery_seen = seen;
-            });
-            if let Ok(charging) = self.with(|c| c.device(serial, "is_charging", vec![], None)) {
-                self.update(serial, |d| d.charging = charging.as_bool());
+            let charging = self.with(|c| c.device(serial, "is_charging", vec![], None)).ok().and_then(|v| v.as_bool());
+            let device = self.shared.lock().unwrap().devices.iter().find(|d| d.serial == serial).cloned();
+            if let Some(device) = device {
+                let (shown, seen, moved) = self.batteries.take(serial, &device.name, device.pid, level, charging == Some(true), crate::batterylog::now());
+                if moved {
+                    self.batteries.save();
+                }
+                self.shared.lock().unwrap().batteries = self.batteries.clone();
+                self.update(serial, |d| {
+                    d.battery = shown;
+                    d.battery_seen = seen;
+                    d.charging = charging.or(d.charging);
+                });
             }
             if settings {
                 if let Ok(threshold) = self.with(|c| c.device(serial, "get_low_battery_threshold", vec![], None)) {
@@ -666,6 +677,11 @@ impl Worker {
                 }
                 // The accent colour, just put on every device.
                 self.load_persistence();
+            }
+            Command::ForgetBattery(key) => {
+                self.batteries.forget(&key);
+                self.batteries.save();
+                self.shared.lock().unwrap().batteries = self.batteries.clone();
             }
             Command::SnapTap(params) => {
                 let deny = params.get("deny").is_some();

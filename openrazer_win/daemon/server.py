@@ -45,6 +45,8 @@ HOTPLUG_INTERVAL = 3.0
 #: it -- and giving up after one try left it showing its own colour until the
 #: daemon was restarted by hand.
 RETRY_DELAYS = (5.0, 15.0, 30.0, 60.0)
+#: Seconds between asks for the serials of devices that have not answered for theirs.
+SERIAL_RETRY = 30.0
 
 #: Device methods clients may invoke.  Anything not listed here is refused --
 #: the RPC surface is a deliberate allowlist, not ``getattr`` on the device.
@@ -180,6 +182,7 @@ class DaemonService:
                              else self.integrations.port('openrgb', OPENRGB_PORT))
         self.openrgb_server: Optional[OpenRGBServer] = None
         self.openrgb_error: Optional[str] = None
+        self._serials_due = 0.0
 
     # -- lifecycle ---------------------------------------------------------
     def start(self) -> None:
@@ -269,6 +272,10 @@ class DaemonService:
                 del self._pending[device]
             elif now >= retry_at:
                 self._initialise(device)
+        if now >= self._serials_due:
+            self._serials_due = now + SERIAL_RETRY
+            for device in current:
+                self._ask_serial_again(device)
         if self.keys is not None:
             for device in before:
                 if device not in current:
@@ -283,6 +290,31 @@ class DaemonService:
         if server is not None:
             # OpenRGB's clients are told, and ask for the devices again.
             server.devices_changed()
+
+    def _ask_serial_again(self, device) -> None:
+        """A device that now answers for its serial is set up again as itself.
+
+        Asleep when it was found, it went by a stand-in, and nothing saved for
+        it is filed under that: its lighting, profiles and side buttons were
+        those of a device never seen before.
+        """
+        retry = getattr(device, 'retry_serial', None)
+        if retry is None:
+            return
+        stand_in = device.serial
+        try:
+            if not retry():
+                return
+        except Exception:  # noqa: BLE001 - asked again later
+            logger.debug('asking %s for its serial', device.name, exc_info=True)
+            return
+        logger.info('%s answers for its serial now; setting it up as itself', device.name)
+        if self.effects is not None:
+            self.effects.clear_serial(stand_in)
+        if self.keys is not None:
+            self.keys.detach(device)
+        if self._initialise(device) and self.accent.colour:
+            self._paint_accent(device, self.accent.colour)
 
     # -- integrations --------------------------------------------------------
     def _paint_accent(self, device, colour) -> None:

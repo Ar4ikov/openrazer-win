@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 /// the UI thread: the installer's signal arrives on a thread of its own.
 static TRAY: Mutex<Option<TrayIcon>> = Mutex::new(None);
 
-struct TrayIcon(#[allow(dead_code)] Tray);
+struct TrayIcon(Tray);
 
 // It is not `Send` for an `Rc` inside it, but it is only ever put here on the
 // UI thread and then dropped, once, by whichever thread ends the process; and
@@ -89,8 +89,9 @@ pub struct App {
     pub installed: Option<install::Installed>,
     pub started: Instant,
     tray_ok: bool,
-    /// What the tray icon's tooltip says now.
-    tray_tip: String,
+    /// What the tray says of the devices now.
+    tray_lines: Vec<String>,
+    low_battery: super::battery::LowBattery,
     capture: Option<Capture>,
     /// The library macro the screenshot hook opened, so it is opened once.
     macros_opened: Option<usize>,
@@ -141,6 +142,10 @@ impl App {
                 shell::show();
                 ctx.request_repaint();
             }
+            TrayAction::Toggle => {
+                shell::toggle();
+                ctx.request_repaint();
+            }
             TrayAction::RestartDaemon => {
                 let _ = tray_tx.send(Command::RestartDaemon);
             }
@@ -185,7 +190,8 @@ impl App {
             installed: install::installed(),
             started: Instant::now(),
             tray_ok,
-            tray_tip: String::new(),
+            tray_lines: Vec::new(),
+            low_battery: Default::default(),
             hide_frames: if background && tray_ok { 4 } else { 0 },
             capture,
             macros_opened: None,
@@ -272,10 +278,10 @@ impl App {
     }
 }
 
-/// Put `text` on the tray icon, if there is one.
-fn set_tray_tooltip(text: &str) {
-    if let Some(TrayIcon(tray)) = TRAY.lock().unwrap().as_ref() {
-        tray.set_tooltip(text);
+/// Show `lines` in the tray, if there is one.
+fn set_tray_devices(lines: &[String]) {
+    if let Some(TrayIcon(tray)) = TRAY.lock().unwrap().as_mut() {
+        tray.set_devices(lines);
     }
 }
 
@@ -298,17 +304,14 @@ impl eframe::App for App {
         let snap = self.shared.lock().unwrap().clone();
         self.sync(&snap);
         self.flush_pending(ctx);
-        // Worked out in the tray too: hovering the icon is how it is read there.
-        let batteries: Vec<(String, f64, bool)> = snap
-            .devices
-            .iter()
-            .filter_map(|d| snap.details.get(&d.serial).and_then(|x| x.battery.map(|level| (title(d, &snap), level, x.battery_seen.is_some()))))
-            .collect();
-        let tip = shell::tooltip(&batteries);
-        if tip != self.tray_tip {
-            set_tray_tooltip(&tip);
-            self.tray_tip = tip;
+        // Worked out in the tray too, where they are read and warned about.
+        let lines = super::battery::tray_lines(&self.settings, &snap);
+        if lines != self.tray_lines {
+            set_tray_devices(&lines);
+            self.tray_lines = lines;
         }
+        self.low_battery.check(&self.settings, &snap);
+        self.low_battery.show(ctx, &self.settings);
         // In the tray (or minimized) nothing is seen, so draw nothing: a page
         // that animates would otherwise keep asking for frames (issue #28).
         // Restoring the window brings a frame of its own.
