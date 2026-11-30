@@ -61,6 +61,7 @@ DEVICE_METHODS = {
     'get_poll_rate', 'set_poll_rate', 'supported_poll_rates',
     'get_scroll_mode', 'set_scroll_mode', 'get_scroll_acceleration',
     'set_scroll_acceleration', 'get_scroll_smart_reel', 'set_scroll_smart_reel',
+    'get_sensor', 'set_sensor_rotation', 'set_lift_off_distance', 'set_asymmetric_cutoff',
     'get_onboard_profiles', 'get_active_onboard_profile', 'set_active_onboard_profile',
     'get_buttons', 'get_button_binding', 'set_button_binding',
     'backup_button_bindings', 'restore_button_bindings', 'get_onboard_macros',
@@ -213,9 +214,10 @@ class DaemonService:
             device.enter_driver_mode(keys_handled=handled)
             device.restore()
             # After the mode switch, which on some keyboards resets it (issue #33).
-            restore_poll_rate = getattr(device, 'restore_poll_rate', None)
-            if restore_poll_rate is not None:
-                restore_poll_rate()
+            for name in ('restore_poll_rate', 'restore_sensor'):
+                restore = getattr(device, name, None)
+                if restore is not None:
+                    restore()
             if self.effects is not None:
                 # A per-key or live effect is part of what the device was showing.
                 self.effects.restore(device)

@@ -136,6 +136,66 @@ fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit:
     });
 }
 
+/// The sensor: which way is up, and how far from the pad it stops tracking.
+fn sensor(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut super::edit::DeviceEdit, later: &mut Vec<(String, Command)>) {
+    let Some(mut sensor) = edit.sensor else { return };
+    let range = |key: &str, default: [f64; 2]| {
+        let at = |i: usize| caps["sensor"][key][i].as_f64().unwrap_or(default[i]);
+        at(0)..=at(1)
+    };
+    let call = |method: &str, args: Vec<serde_json::Value>| Command::Call { serial: serial.to_string(), method: method.into(), args, zone: None, then: Then::Performance };
+    let before = sensor;
+    widgets::panel(ui, t("Sensor"), |ui| {
+        let mut degrees = sensor.rotation as f64;
+        widgets::row(ui, t("Rotation"), t("Turns the pointer's movement, for a mouse held at an angle. 0° is straight."), |ui| {
+            if widgets::slider_field(ui, ("rotation", serial), &mut degrees, range("rotation", [-44.0, 44.0]), 1.0, 0, "°", 88.0) {
+                sensor.rotation = degrees.round() as i64;
+            }
+        });
+        widgets::divider(ui);
+        widgets::toggle_row(ui, t("Asymmetric cut-off"), t("A distance each for lifting the mouse and for putting it down."), &mut sensor.asymmetric);
+        if sensor.asymmetric {
+            let (mut lift_off, mut landing) = (sensor.lift_off as f64, sensor.landing as f64);
+            widgets::row(ui, t("Lift-off distance"), t("Lifted above this, the mouse stops tracking."), |ui| {
+                if widgets::slider_field(ui, ("lift-off", serial), &mut lift_off, range("lift_off", [2.0, 26.0]), 1.0, 0, "", 88.0) {
+                    sensor.set_lift_off(lift_off.round() as i64);
+                }
+            });
+            widgets::row(ui, t("Landing distance"), t("Put down below this, it tracks again. Always below the lift-off distance."), |ui| {
+                if widgets::slider_field(ui, ("landing", serial), &mut landing, range("landing", [1.0, 25.0]), 1.0, 0, "", 88.0) {
+                    sensor.set_landing(landing.round() as i64);
+                }
+            });
+        } else {
+            let range = range("distance", [1.0, 3.0]);
+            let distances: Vec<(i64, String)> = (*range.start() as i64..=*range.end() as i64).map(|mm| (mm, tf("{} mm", &[&mm]))).collect();
+            widgets::row(ui, t("Lift-off distance"), t("Lifted above this, the mouse stops tracking."), |ui| {
+                widgets::segmented(ui, &distances, &mut sensor.distance);
+            });
+        }
+    });
+    if sensor == before {
+        return;
+    }
+    // Back to one distance, with none known to go back to: the middle one.
+    if !sensor.asymmetric && sensor.distance == 0 {
+        sensor.distance = 2;
+    }
+    edit.sensor = Some(sensor);
+    if sensor.rotation != before.rotation {
+        later.push((format!("rotation:{serial}"), call("set_sensor_rotation", vec![json!(sensor.rotation)])));
+    }
+    let cutoff = |s: &super::edit::SensorEdit| (s.asymmetric, s.lift_off, s.landing, s.distance);
+    if cutoff(&sensor) != cutoff(&before) {
+        let command = if sensor.asymmetric {
+            call("set_asymmetric_cutoff", vec![json!(sensor.lift_off), json!(sensor.landing)])
+        } else {
+            call("set_lift_off_distance", vec![json!(sensor.distance)])
+        };
+        later.push((format!("cutoff:{serial}"), command));
+    }
+}
+
 /// A profile is lighting, so a device with none has nothing to put in one.
 fn keeps_profiles(caps: Option<&serde_json::Value>) -> bool {
     !caps.is_some_and(|c| c["zones"].as_object().is_some_and(|z| z.is_empty()))
@@ -146,7 +206,7 @@ fn tabs_for(device: &Device, snap: &Snapshot) -> Vec<Tab> {
     let caps = detail.and_then(|d| d.caps.as_ref());
     let mut tabs = vec![];
     if let Some(caps) = caps {
-        if caps["dpi"] == true || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || super::snaptap::shown_on(device) {
+        if caps["dpi"] == true || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object() || super::snaptap::shown_on(device) {
             tabs.push(Tab::Performance);
         }
         if caps["zones"].as_object().is_some_and(|z| !z.is_empty()) {
@@ -281,7 +341,7 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
     let mut later: Vec<(String, Command)> = Vec::new();
     let edit = app.edits.entry(serial.clone()).or_default();
     let has_dpi = caps["dpi"] == true;
-    let has_side = caps["dpi_stages"] == true && edit.stages.is_some() || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true;
+    let has_side = caps["dpi_stages"] == true && edit.stages.is_some() || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object();
     if !has_dpi && !has_side {
         return; // a keyboard here only for Snap Tap, below
     }
@@ -357,6 +417,10 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                     later.push((format!("dpi:{serial}"), Command::Call { serial: serial.clone(), method: "set_dpi".into(), args: vec![json!(x), json!(y)], zone: None, then: Then::Nothing }));
                 }
             });
+        }
+        // Under the sensitivity it goes with.
+        if column == 0 && caps["sensor"].is_object() {
+            sensor(ui, &caps, &serial, edit, &mut later);
         }
         if side {
             if caps["dpi_stages"] == true {

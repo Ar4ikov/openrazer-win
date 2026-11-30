@@ -74,6 +74,42 @@ impl AudioEdit {
     }
 }
 
+/// A mouse's sensor: its rotation, and one lift-off distance or two.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SensorEdit {
+    pub rotation: i64,
+    pub asymmetric: bool,
+    pub lift_off: i64,
+    pub landing: i64,
+    pub distance: i64,
+}
+
+impl SensorEdit {
+    /// What does not apply now starts where Synapse starts it.
+    fn read(sensor: &Value) -> SensorEdit {
+        let at = |key: &str, default: i64| sensor[key].as_i64().unwrap_or(default);
+        SensorEdit {
+            rotation: at("rotation", 0),
+            asymmetric: sensor["asymmetric"] == true,
+            lift_off: at("lift_off", 13),
+            landing: at("landing", 12),
+            // None picked, when the mouse has some other: 0 is no choice.
+            distance: at("distance", 0),
+        }
+    }
+
+    /// The landing distance is below the lift-off one: the one moved pushes the other along.
+    pub fn set_lift_off(&mut self, lift_off: i64) {
+        self.lift_off = lift_off;
+        self.landing = self.landing.min(lift_off - 1);
+    }
+
+    pub fn set_landing(&mut self, landing: i64) {
+        self.landing = landing;
+        self.lift_off = self.lift_off.max(landing + 1);
+    }
+}
+
 #[derive(Default)]
 pub struct DeviceEdit {
     pub zone: Option<String>,
@@ -85,6 +121,7 @@ pub struct DeviceEdit {
     pub scroll_mode: Option<i64>,
     pub scroll_acceleration: Option<bool>,
     pub smart_reel: Option<bool>,
+    pub sensor: Option<SensorEdit>,
     pub keyswitch: Option<String>,
     pub idle_minutes: Option<f32>,
     pub low_battery: Option<f32>,
@@ -122,6 +159,7 @@ impl DeviceEdit {
             self.scroll_mode = self.scroll_mode.or(detail.scroll_mode);
             self.scroll_acceleration = self.scroll_acceleration.or(detail.scroll_acceleration);
             self.smart_reel = self.smart_reel.or(detail.smart_reel);
+            self.sensor = self.sensor.or(detail.sensor.as_ref().map(SensorEdit::read));
             self.keyswitch = self.keyswitch.take().or_else(|| detail.keyswitch.clone());
             self.idle_minutes = self.idle_minutes.or(detail.idle_time.map(|s| s as f32 / 60.0));
             self.low_battery = self.low_battery.or(detail.low_battery.map(|v| v as f32));
@@ -210,6 +248,7 @@ impl DeviceEdit {
         self.scroll_mode = detail.scroll_mode.or(self.scroll_mode);
         self.scroll_acceleration = detail.scroll_acceleration.or(self.scroll_acceleration);
         self.smart_reel = detail.smart_reel.or(self.smart_reel);
+        self.sensor = detail.sensor.as_ref().map(SensorEdit::read).or(self.sensor);
         self.keyswitch = detail.keyswitch.clone().or(self.keyswitch.take());
         self.idle_minutes = detail.idle_time.map(|s| s as f32 / 60.0).or(self.idle_minutes);
         self.low_battery = detail.low_battery.map(|v| v as f32).or(self.low_battery);
@@ -260,6 +299,21 @@ mod tests {
             ..Default::default()
         };
         (device, detail, snap)
+    }
+
+    #[test]
+    fn the_landing_distance_stays_below_the_lift_off_one() {
+        let mut sensor = SensorEdit::read(&json!({ "rotation": -24, "asymmetric": true, "lift_off": 13, "landing": 12, "distance": null }));
+        assert_eq!((sensor.rotation, sensor.asymmetric, sensor.distance), (-24, true, 0));
+        sensor.set_lift_off(4);
+        assert_eq!((sensor.lift_off, sensor.landing), (4, 3));
+        sensor.set_lift_off(24);
+        assert_eq!((sensor.lift_off, sensor.landing), (24, 3));
+        sensor.set_landing(25);
+        assert_eq!((sensor.lift_off, sensor.landing), (26, 25));
+        // With one distance for both, the two are where Synapse starts them.
+        let one = SensorEdit::read(&json!({ "rotation": 0, "asymmetric": false, "lift_off": null, "landing": null, "distance": 2 }));
+        assert_eq!((one.lift_off, one.landing, one.distance), (13, 12, 2));
     }
 
     #[test]

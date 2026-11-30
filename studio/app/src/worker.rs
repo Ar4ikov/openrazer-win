@@ -69,6 +69,8 @@ pub struct Detail {
     pub scroll_mode: Option<i64>,
     pub scroll_acceleration: Option<bool>,
     pub smart_reel: Option<bool>,
+    /// The sensor's rotation and lift-off distances, on a mouse that has them.
+    pub sensor: Option<Value>,
     pub idle_time: Option<i64>,
     pub low_battery: Option<f64>,
     pub game_mode: Option<bool>,
@@ -492,6 +494,11 @@ impl Worker {
         if caps["scroll_smart_reel"] == true {
             if let Ok(on) = self.with(|c| c.device(serial, "get_scroll_smart_reel", vec![], None)) {
                 self.update(serial, |d| d.smart_reel = on.as_bool());
+            }
+        }
+        if caps["sensor"].is_object() {
+            if let Ok(sensor) = self.with(|c| c.device(serial, "get_sensor", vec![], None)) {
+                self.update(serial, |d| d.sensor = Some(sensor));
             }
         }
     }

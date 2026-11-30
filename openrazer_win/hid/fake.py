@@ -540,6 +540,14 @@ class FakeDeviceState:
         self.dpi_from_stages = False
         #: The wheel's mode on the newer command (class 0x02, 0x30 / 0xB0).
         self.scroll_mode = 0
+        #: The sensor (class 0x0B): on, its lift mode and value, the two levels
+        #: of an asymmetric cut-off as sent, and the rotation as sent.
+        self.sensor_state = 0
+        self.sensor_lift = (0x01, 0x00)
+        self.sensor_levels = (0x0C, 0x0B)
+        self.sensor_rotation = (0x00, 0x00)
+        #: A mouse that says yes to a lift mode and keeps the one it had.
+        self.ignore_lift = False
         self.poll_rate = 500
         #: The arguments of the two keyswitch optimization commands, kept apart
         #: so a test can tell a keyboard that was only sent one of them.  A
@@ -853,6 +861,23 @@ class FakeRazerDevice:
             state.scroll_mode = args[1]
         elif (cls, cmd) == (0x02, 0xB0):
             response.set_argument(1, state.scroll_mode)
+        elif (cls, cmd) == (0x0B, 0x03):  # sensor on or off
+            state.sensor_state = args[2]
+        elif (cls, cmd) == (0x0B, 0x83):
+            response.set_argument(2, state.sensor_state)
+        elif (cls, cmd) == (0x0B, 0x0B):  # lift mode
+            if not state.ignore_lift:
+                state.sensor_lift = (args[2], args[3])
+        elif (cls, cmd) == (0x0B, 0x8B):
+            response.set_arguments(2, state.sensor_lift)
+        elif (cls, cmd) == (0x0B, 0x05):  # lift-off and landing levels
+            state.sensor_levels = (args[2], args[3])
+        elif (cls, cmd) == (0x0B, 0x85):  # ... a byte later than they are written
+            response.set_arguments(2, (0x02,) + state.sensor_levels)
+        elif (cls, cmd) == (0x0B, 0x14):  # sensor rotation
+            state.sensor_rotation = (args[1], args[2])
+        elif (cls, cmd) == (0x0B, 0x94):
+            response.set_arguments(1, state.sensor_rotation)
         elif (cls, cmd) == (0x04, 0x01):  # set dpi (byte form)
             state.dpi = (args[0] * 100, args[1] * 100)
         elif (cls, cmd) == (0x04, 0x81):
