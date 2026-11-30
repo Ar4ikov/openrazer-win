@@ -118,11 +118,12 @@ pub struct Run {
 /// The BlackWidow V4 and V4 Pro put a column of their own before Esc: the
 /// dial (or M6) and the macro keys are in column 1, and every other key is a
 /// column later than on any other board.  Their media keys are in the
-/// matrix too, and rows 6 and 7 are the underglow.
+/// matrix too, and rows 6 and 7 are the underglow.  The BlackWidow V3 Pro
+/// has no macro column, so Esc is in column 0 and every key a column earlier.
 #[derive(Debug)]
 pub struct Board {
     /// How many columns later than usual the keys start.
-    pub shift: u8,
+    pub shift: i8,
     /// The macro keys: their matrix column, the key above them and their
     /// names from the top.
     pub macros: Option<(u8, &'static str, [&'static str; 5])>,
@@ -130,6 +131,8 @@ pub struct Board {
     pub extra: &'static [(u8, u8, f32, f32, f32, f32, &'static str)],
     /// The lights past the keys.  Cells of those rows in no run are not wired.
     pub runs: &'static [Run],
+    /// Where the logo is in the matrix, if that is not where others have it.
+    pub logo: Option<(u8, u8)>,
 }
 
 /// Previous, play, next and mute, over the numpad.
@@ -139,9 +142,21 @@ const MEDIA_KEYS: &[(u8, u8, f32, f32, f32, f32, &str)] = &[
     (0, 21, 20.5, 0.05, 0.9, 0.9, "Next"), (0, 22, 21.45, 0.05, 0.9, 0.9, "Mute"),
 ];
 
+/// The same on the BlackWidow V3 Pro, where the last is the dial.
+#[rustfmt::skip]
+const V3_PRO_MEDIA_KEYS: &[(u8, u8, f32, f32, f32, f32, &str)] = &[
+    (0, 18, 18.87, 0.14, 0.72, 0.72, "Prev"), (0, 19, 19.87, 0.14, 0.72, 0.72, "Play"),
+    (0, 20, 20.88, 0.14, 0.72, 0.72, "Next"), (0, 21, 22.1, -0.05, 1.1, 1.1, "Mute"),
+];
+
 const SIDE_GLOW: [Run; 2] = [Run { row: 6, first: 0, count: 9, place: Place::Left, side: 0 }, Run { row: 6, first: 9, count: 9, place: Place::Right, side: 0 }];
 
-static BLACKWIDOW_V4: Board = Board { shift: 1, macros: Some((1, "M6", ["M5", "M4", "M3", "M2", "M1"])), extra: MEDIA_KEYS, runs: &SIDE_GLOW };
+/// As its owner's photo of it shows (issue #36), with every key of Studio's
+/// layout lit but two; the media keys and the logo are where OpenRGB has them.
+static BLACKWIDOW_V3_PRO: Board = Board { shift: -1, macros: None, extra: V3_PRO_MEDIA_KEYS, runs: &[], logo: Some((3, 14)) };
+
+static BLACKWIDOW_V4: Board =
+    Board { shift: 1, macros: Some((1, "M6", ["M5", "M4", "M3", "M2", "M1"])), extra: MEDIA_KEYS, runs: &SIDE_GLOW, logo: None };
 
 static BLACKWIDOW_V4_PRO: Board = Board {
     shift: 1,
@@ -151,11 +166,14 @@ static BLACKWIDOW_V4_PRO: Board = Board {
     // twelve along the front, the other corner and three up the right
     // side, as its owner found them (issue #19).
     runs: &[SIDE_GLOW[0], SIDE_GLOW[1], Run { row: 7, first: 0, count: 20, place: Place::Front, side: 3 }],
+    logo: None,
 };
 
 /// What is particular to the board with this USB product id.
 pub fn board(pid: u64) -> Option<&'static Board> {
     match pid {
+        // On the cable, and on its receiver.
+        0x025A | 0x025C => Some(&BLACKWIDOW_V3_PRO),
         0x0287 => Some(&BLACKWIDOW_V4),
         0x028D => Some(&BLACKWIDOW_V4_PRO),
         _ => None,
@@ -225,7 +243,8 @@ pub fn keyboard_on(rows: usize, columns: usize, variant: Variant, complete: bool
             row
         };
         let first = shift_down && row == 1 && col == 1;
-        let col = col + across;
+        // Every column in the table is 1 or more.
+        let col = col.saturating_add_signed(across);
         if matrix_row as usize >= rows || col as usize >= columns {
             continue;
         }
@@ -363,6 +382,31 @@ mod tests {
         assert_eq!(cells.len(), 38);
         assert!(cells.iter().all(|&(row, col)| row >= 6 && col < 23));
         assert!(super::board(0x0287).unwrap().runs.len() == 2 && super::board(0x0203).is_none());
+    }
+
+    #[test]
+    fn a_blackwidow_v3_pro_starts_a_column_early() {
+        let board = board(0x025A).unwrap();
+        let layout = keyboard_on(6, 22, Variant::Iso, true, Some(board));
+        // With G and # off and the rest of the standard layout lit, its owner
+        // found H, Enter, the first column, F1, the right Shift, the up
+        // arrow, AltGr and the numpad's 4, 1 and 0 dark (issue #36): what
+        // lights those is what the standard layout left out or has elsewhere.
+        for (row, col, label) in [
+            (3, 6, "H"), (3, 13, "Enter"), (0, 0, "Esc"), (1, 0, "`"), (2, 0, "Tab"), (3, 0, "Caps"), (4, 0, "Shift"), (5, 0, "Ctrl"),
+            (0, 2, "F1"), (4, 13, "Shift"), (4, 15, "↑"), (5, 10, "Alt"), (3, 17, "4"), (4, 17, "1"), (5, 18, "0"), (3, 5, "G"), (3, 12, "#"),
+        ] {
+            assert_eq!(find(&layout, row, col).map(|k| k.label), Some(label), "{row}·{col}");
+        }
+        assert_eq!(find(&layout, 0, 19).unwrap().label, "Play");
+        assert_eq!(board.logo, Some((3, 14)));
+        assert!(find(&layout, 3, 14).is_none(), "the logo's own cell");
+        assert!(layout.keys.iter().all(|k| k.x >= 0.0), "nothing left of Esc");
+        for (i, a) in layout.keys.iter().enumerate() {
+            for b in &layout.keys[i + 1..] {
+                assert!((a.row, a.col) != (b.row, b.col), "{a:?} and {b:?} share an LED");
+            }
+        }
     }
 
     #[test]

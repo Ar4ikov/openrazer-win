@@ -110,7 +110,7 @@ pub struct Art {
     /// Shapes that are the light itself (a logo), drawn at full strength.
     vivid: Vec<bool>,
     /// How many matrix columns later than usual a keyboard's keys start.
-    pub key_shift: u8,
+    pub key_shift: i8,
 }
 
 /// What the daemon says about the device's LEDs.
@@ -614,8 +614,9 @@ fn keyboard(traced: Option<Trace>, leds: &Leds, keypad: bool, forced: Option<Var
         pos2(fit.x + (layout.width - 2.0) * fit.unit, fit.y + 0.5 * fit.unit)
     };
     let logo_radius = fit.unit * 0.45;
-    if leds.rows >= 1 && leds.columns > 20 && !layout.keys.iter().any(|k| k.row == 0 && k.col == 20) && !keypad {
-        shapes.push(Shape { region: Region::Cell(0, 20), geom: Geom::Dot(logo_at, logo_radius), label: "Logo".into() });
+    let (row, col) = leds.board.and_then(|b| b.logo).unwrap_or((0, 20));
+    if leds.rows > row as usize && leds.columns > 20 && !layout.keys.iter().any(|k| (k.row, k.col) == (row, col)) && !keypad {
+        shapes.push(Shape { region: Region::Cell(row, col), geom: Geom::Dot(logo_at, logo_radius), label: "Logo".into() });
     }
     for zone in &leds.zones {
         match *zone {
@@ -1221,6 +1222,23 @@ mod tests {
         let cells = art.shapes.iter().filter(|s| matches!(s.region, Region::Cell(..))).count();
         let distinct: std::collections::HashSet<_> = art.shapes.iter().filter(|s| matches!(s.region, Region::Cell(..))).map(|s| s.region).collect();
         assert_eq!(cells, distinct.len(), "each LED drawn once");
+    }
+
+    #[test]
+    fn a_blackwidow_v3_pro_has_its_logo_and_media_keys_where_they_are_wired() {
+        for pid in [0x025A, 0x025C] {
+            let mut caps = caps("keyboard", Some([6, 22]), &["backlight"]);
+            caps["pid"] = json!(pid);
+            let art = Art::build("keyboard", &caps, None);
+            let at = |r: u8, c: u8| art.shapes.iter().find(|s| s.region == Region::Cell(r, c)).map(|s| s.label.as_str());
+            assert_eq!(at(0, 0), Some("Esc"));
+            assert_eq!(at(3, 14), Some("Logo"));
+            assert_eq!(at(0, 20), Some("Next"));
+            assert_eq!(art.key_shift, -1);
+            let cells = art.shapes.iter().filter(|s| matches!(s.region, Region::Cell(..))).count();
+            let distinct: std::collections::HashSet<_> = art.shapes.iter().filter(|s| matches!(s.region, Region::Cell(..))).map(|s| s.region).collect();
+            assert_eq!(cells, distinct.len(), "each LED drawn once");
+        }
     }
 
     #[test]

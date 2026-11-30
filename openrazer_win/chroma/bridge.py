@@ -250,7 +250,10 @@ class ChromaBridge:
                 colours = [grids.BLACK] * cells
                 for row, line in enumerate(look):
                     for column, colour in enumerate(line):
-                        at_row, at_column = key_cell(caps.get('pid'), row, column)
+                        cell = key_cell(caps.get('pid'), row, column)
+                        if cell is None:
+                            continue
+                        at_row, at_column = cell
                         if at_row < rows and at_column < columns:
                             colours[at_row * columns + at_column] = colour
             elif kind in ('keyboard', 'keypad') or (kind == 'mouse' and rows > 1):

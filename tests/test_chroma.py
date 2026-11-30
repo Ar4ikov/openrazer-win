@@ -122,6 +122,21 @@ def test_a_board_with_its_keys_a_column_on_is_drawn_where_they_are(persistence):
     assert lit == {(0, 2), (3, 3), (5, 1)}
 
 
+@pytest.mark.parametrize('pid', [0x025A, 0x025C])
+def test_a_board_without_a_macro_column_is_drawn_a_column_earlier(pid, persistence):
+    # The BlackWidow V3 Pro (issue #36): Esc in column 0, the logo at row 3, column 14.
+    board, _fake = make_device(pid, persistence)
+    looks = keyboard_grid(0)
+    looks[0][1] = GREEN         # Esc
+    looks[3][6] = GREEN         # G
+    looks[1][0] = GREEN         # M1, which it has not got
+    looks[0][20] = GREEN        # the logo
+    kind, rows, columns, colours = ChromaBridge.output(board, 'keyboard', looks)
+    assert (kind, rows, columns) == ('frame', 6, 22)
+    lit = {divmod(index, columns) for index, colour in enumerate(colours) if colour == GREEN}
+    assert lit == {(0, 0), (3, 5), (3, 14)}
+
+
 def test_an_unchanged_frame_is_not_sent_again(keyboard, persistence):
     frames = []
     keyboard.set_key_row = lambda payload: frames.append(payload)

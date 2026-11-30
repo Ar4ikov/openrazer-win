@@ -316,6 +316,18 @@ def test_a_blackwidow_v4_pro_has_its_keys_a_column_on():
     assert keymap_for('keyboard', 'Razer BlackWidow V4 X', 0x0293) is standard
 
 
+def test_a_blackwidow_v3_pro_has_its_keys_a_column_earlier():
+    # Issue #36: turning G off in Studio turned H off.
+    standard = keymap_for('keyboard', 'Razer BlackWidow Chroma')
+    keymap = keymap_for('keyboard', 'Razer BlackWidow V3 Pro Wired', 0x025A)
+    assert keymap['ESC'] == (0, 0)
+    assert keymap['G'] == (standard['G'][0], standard['G'][1] - 1)
+    assert keymap['LOGO'] == (3, 14)
+    assert (keymap['MEDIA_PLAY'], keymap['MUTE'], keymap['VOL_UP']) == ((0, 19), (0, 21), (0, 21))
+    assert 'M1' not in keymap and 'M6' not in keymap
+    assert keymap == keymap_for('keyboard', 'Razer BlackWidow V3 Pro 2.4 Ghz Wireless', 0x025C)
+
+
 def test_keymap_families_are_distinct():
     keymaps = get_keymaps()
     assert set(keymaps) >= {'default', 'tartarus', 'orbweaver'}
