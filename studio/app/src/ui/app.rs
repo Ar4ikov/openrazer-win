@@ -128,7 +128,10 @@ impl App {
         let shared: Shared = Default::default();
         let ctx = cc.egui_ctx.clone();
         let tx = worker::spawn(shared.clone(), move || ctx.request_repaint());
-        crate::daemon::refresh_autostart();
+        // A run that only takes a screenshot is not what should start at sign-in.
+        if std::env::var_os("OPENRAZER_STUDIO_CAPTURE").is_none() {
+            crate::daemon::refresh_autostart();
+        }
         openrazer_studio_core::process::listen_for_quit(quit);
 
         let ctx = cc.egui_ctx.clone();
