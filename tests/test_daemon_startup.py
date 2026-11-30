@@ -231,3 +231,53 @@ def test_a_known_device_gets_the_collections_of_the_latest_scan(persistence):
         assert device.hid_collections != first
     finally:
         manager.close()
+
+
+def test_a_mouse_asleep_at_start_is_set_up_as_itself_once_it_answers(persistence, monkeypatch):
+    """It went by a stand-in for as long as the daemon ran, and what was saved
+    for it -- filed under its serial -- was never given back (PR #35)."""
+    from openrazer_win.protocol.report import Status
+
+    fake = FakeRazerDevice(0x007B, 'Razer Viper Ultimate (Wireless)', serial='PM1234567890')
+    persistence.set('PM1234567890', 'logo', 'effect', 'static')
+    persistence.set('PM1234567890', 'logo', 'colors', [1, 2, 3] + [0] * 6)
+    service = DaemonService(backend=FakeHidBackend([fake]), persistence=persistence)
+    monkeypatch.setattr(server_module, 'SERIAL_RETRY', 0.0)
+    fake.force_status = Status.TIMEOUT
+    try:
+        service.start()
+        device = service.manager.devices[0]
+        assert device.serial == 'RZ1532007B'
+        service.poll_hotplug()
+        assert device.serial == 'RZ1532007B', 'still asleep'
+        fake.force_status = None
+        fake.state.sent.clear()
+        service.poll_hotplug()
+        assert service.rpc_list_devices()[0]['serial'] == 'PM1234567890'
+        effects = [bytes(r.arguments[:9]) for r in fake.sent_reports
+                   if (r.command_class, r.command_id) == (0x0F, 0x02)]
+        assert any(bytes((1, 2, 3)) in args for args in effects), 'its own lighting is back'
+        # Known now: not asked for again.
+        fake.state.sent.clear()
+        service.poll_hotplug()
+        assert not [r for r in fake.sent_reports if (r.command_class, r.command_id) == (0x00, 0x82)]
+    finally:
+        service.stop()
+
+
+def test_a_stand_in_is_not_asked_about_at_every_poll(persistence):
+    from openrazer_win.protocol.report import Status
+
+    fake = FakeRazerDevice(MOUSE_PID, 'Razer Viper')
+    service = DaemonService(backend=FakeHidBackend([fake]), persistence=persistence,
+                            enable_effects=False)
+    fake.force_status = Status.TIMEOUT
+    try:
+        service.start()
+        service.poll_hotplug()
+        fake.state.sent.clear()
+        for _ in range(5):
+            service.poll_hotplug()
+        assert not [r for r in fake.sent_reports if (r.command_class, r.command_id) == (0x00, 0x82)]
+    finally:
+        service.stop()
