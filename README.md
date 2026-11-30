@@ -253,7 +253,8 @@ Razer owners to look for it, in English, Russian or Simplified Chinese.
   most beside it: effect, colour, brightness, DPI stage, game mode. *All lights off* puts every
   device in the dark and back.
 - **Each device** — listed down the left, with tabs as in Synapse: *Performance* (DPI with stages,
-  polling rate, keyswitch optimization), *Lighting*, *Sound* (on a headset that has settings), *Power* (battery, sleep), *Profiles*, *Keys* and *About*. Profiles save
+  polling rate, keyswitch optimization, the scroll wheel, the sensor), *Lighting*, *Sound* (on a
+  headset that has settings), *Power* (battery, sleep), *Profiles*, *Keys* and *About*. Profiles save
   what a device shows and put it back, and a profile linked to a game or app is applied whenever
   that app is in front.
 - **Lighting**, two ways. *Quick effects*: click a part of the device — the logo, the wheel, the
