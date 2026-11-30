@@ -1,12 +1,13 @@
 //! Settings: the app, the daemon, repairing and removing Studio, and about.
 
 use super::app::{scroll, App, Page};
+use super::battery;
 use crate::worker::{Command, DaemonState, Snapshot};
 use egui::RichText;
 use openrazer_studio_core::i18n::Lang;
 use openrazer_studio_core::install::{self, COMMUNITY, REPOSITORY};
 use openrazer_studio_core::theme::{self, icon, ACCENT, TEXT_DIM, TEXT_FAINT};
-use openrazer_studio_core::widgets::{self, Button};
+use openrazer_studio_core::widgets::{self, Button, IconButton};
 use openrazer_studio_core::{t, tf};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -26,10 +27,12 @@ pub fn page(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
         widgets::columns(ui, 0.5, super::device::TWO_COLUMNS, |ui, column| {
             if column == 0 {
                 general(app, ui);
+                tray(app, ui, snap);
                 support(app, ui, snap);
                 about(app, ui);
             } else {
                 daemon(app, ui, snap);
+                low_battery(app, ui);
                 maintenance(app, ui);
             }
         });
@@ -93,6 +96,105 @@ fn general(app: &mut App, ui: &mut egui::Ui) {
         let mut updates = app.settings.check_updates;
         if widgets::toggle_row(ui, t("Look for updates"), t("About once a day, asks GitHub whether a newer release is out. Nothing is sent, and nothing is downloaded until you say so."), &mut updates) {
             app.settings.check_updates = updates;
+            app.save_settings();
+        }
+    });
+}
+
+/// The devices in the tray: what each is called there, and whether it is there.
+fn tray(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
+    let entries = battery::entries(snap);
+    if entries.is_empty() {
+        return;
+    }
+    widgets::panel(ui, t("Batteries in the tray"), |ui| {
+        widgets::help(ui, t("What hovering over the tray icon and its menu show. Give a device a shorter name there, or leave it out."));
+        for entry in &entries {
+            let listed = snap.devices.iter().any(|device| battery::key(snap, device) == entry.key);
+            let level = entry.level.map_or("—".to_string(), |level| format!("{level:.0}%"));
+            let state = match entry.seen {
+                Some(at) if !entry.live => format!("{level}, {}", crate::batterylog::ago(at, crate::batterylog::now())),
+                _ if entry.charging => format!("{level}, {}", t("charging")),
+                _ => level,
+            };
+            let mut shown = !app.settings.tray_hidden.contains(&entry.key);
+            let mut name = app.settings.tray_names.get(&entry.key).cloned().unwrap_or_default();
+            let (mut changed, mut forget) = (false, false);
+            widgets::row(ui, &entry.name, &state, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    changed |= widgets::toggle(ui, &mut shown).changed();
+                    // Only what isn't here: a device that is comes straight back.
+                    if !listed {
+                        forget = ui.add(IconButton::new(icon::DELETE, t("Forget this device")).danger()).clicked();
+                    }
+                    let width = ui.available_width().min(260.0);
+                    changed |= widgets::text_field(ui, &mut name, &entry.name, width).changed();
+                });
+            });
+            if changed {
+                match shown {
+                    true => app.settings.tray_hidden.remove(&entry.key),
+                    false => app.settings.tray_hidden.insert(entry.key.clone()),
+                };
+                match name.trim().is_empty() {
+                    true => app.settings.tray_names.remove(&entry.key),
+                    false => app.settings.tray_names.insert(entry.key.clone(), name),
+                };
+                app.save_settings();
+            }
+            if forget {
+                app.settings.tray_hidden.remove(&entry.key);
+                app.settings.tray_names.remove(&entry.key);
+                app.save_settings();
+                app.send(Command::ForgetBattery(entry.key.clone()));
+            }
+        }
+    });
+}
+
+fn low_battery(app: &mut App, ui: &mut egui::Ui) {
+    widgets::panel(ui, t("Low battery"), |ui| {
+        let mut on = app.settings.low_battery_warning;
+        if widgets::toggle_row(ui, t("Warn about a low battery"), t("Once each time a device runs down. Studio has to be running, the tray will do."), &mut on) {
+            app.settings.low_battery_warning = on;
+            app.save_settings();
+        }
+        if !on {
+            return;
+        }
+        let (mut warn_at, mut rearm_at) = (f64::from(app.settings.low_battery_warn_at), f64::from(app.settings.low_battery_rearm_at));
+        let mut changed = false;
+        widgets::row(ui, t("Warn at"), "", |ui| {
+            changed |= widgets::slider_field(ui, "low-warn-at", &mut warn_at, battery::WARN_AT, 1.0, 0, "%", 88.0);
+        });
+        widgets::row(ui, t("Warn again after"), t("The charge a device has to reach before it is warned about again."), |ui| {
+            changed |= widgets::slider_field(ui, "low-rearm-at", &mut rearm_at, battery::REARM_AT, 1.0, 0, "%", 88.0);
+        });
+        if changed {
+            app.settings.low_battery_warn_at = warn_at.round() as u8;
+            // Further up than the warning, or a level wavering there would keep warning.
+            app.settings.low_battery_rearm_at = rearm_at.round().max(warn_at.round() + 5.0) as u8;
+            app.save_settings();
+        }
+        widgets::divider(ui);
+        let mut popup = app.settings.low_battery_popup;
+        if widgets::toggle_row(ui, t("Show it on screen"), t("A small window over everything else, at the bottom of the main display. A click closes it."), &mut popup) {
+            app.settings.low_battery_popup = popup;
+            app.save_settings();
+        }
+        if popup {
+            let mut seconds = f64::from(app.settings.low_battery_popup_seconds);
+            widgets::row(ui, t("Stays for"), "", |ui| {
+                if widgets::slider_field(ui, "low-seconds", &mut seconds, battery::SECONDS, 1.0, 0, t("s"), 88.0) {
+                    app.settings.low_battery_popup_seconds = seconds.round() as u16;
+                    app.save_settings();
+                }
+            });
+        }
+        let mut system = app.settings.low_battery_system_notification;
+        if widgets::toggle_row(ui, t("Windows notification"), t("Shown by Windows itself, and silenced by Do not disturb."), &mut system) {
+            app.settings.low_battery_system_notification = system;
             app.save_settings();
         }
     });

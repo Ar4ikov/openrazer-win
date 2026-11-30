@@ -279,6 +279,7 @@ pub fn page(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
 
 /// The device's picture, name and state, and the profile picker on the right.
 fn header(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
+    let charged = last_charged(device, snap);
     let detail = snap.details.get(&device.serial);
     let caps = detail.and_then(|d| d.caps.as_ref());
     let width = ui.available_width();
@@ -309,6 +310,10 @@ fn header(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 if let Some(detail) = detail {
                     super::widgets::battery_of(ui, detail);
+                }
+                if let Some(text) = charged.filter(|_| detail.is_some_and(|d| d.battery.is_some())) {
+                    ui.label(RichText::new(text).size(12.5).color(TEXT_FAINT));
+                    ui.add_space(4.0);
                 }
                 if let Some(effect) = snap.software.get(&device.serial) {
                     widgets::badge(ui, super::effects::label(effect), ACCENT);
@@ -560,6 +565,13 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
 
 // -- power ------------------------------------------------------------------------------
 
+/// "Charged to 98%, 3 h ago", while it isn't charging again.
+fn last_charged(device: &Device, snap: &Snapshot) -> Option<String> {
+    let charging = snap.details.get(&device.serial).is_some_and(|d| d.charging == Some(true) && d.battery_seen.is_none());
+    let charge = snap.batteries.charges.get(&super::battery::key(snap, device)).filter(|_| !charging)?;
+    charge.text(crate::batterylog::now())
+}
+
 fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
     let Some(detail) = snap.details.get(&device.serial) else { return };
     let Some(caps) = detail.caps.clone() else { return };
@@ -590,6 +602,10 @@ fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
                     ui.painter().rect_filled(rect, CornerRadius::same(4), SURFACE_HI);
                     ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * (level / 100.0).clamp(0.0, 1.0) as f32, rect.height())), CornerRadius::same(4), colour);
+                    if let Some(text) = last_charged(device, snap) {
+                        ui.add_space(4.0);
+                        ui.label(widgets::dim(text));
+                    }
                 }
                 None => {
                     ui.label(widgets::dim(t("Not reported yet.")));

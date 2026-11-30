@@ -6,7 +6,7 @@ use crate::layout::Variant;
 use openrazer_studio_core::i18n::Lang;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 /// "When `exe` is in front, `serial` shows `profile`."
@@ -48,6 +48,20 @@ pub struct Settings {
     pub recent_colours: Vec<[u8; 3]>,
     /// Games given the stand-in for Razer's Chroma SDK DLL, by their program.
     pub chroma_games: Vec<String>,
+    /// The name each device has in the tray, by serial, where it isn't its own.
+    pub tray_names: BTreeMap<String, String>,
+    /// Devices left out of the tray, by serial.
+    pub tray_hidden: BTreeSet<String>,
+    pub low_battery_warning: bool,
+    /// The charge, in percent, the warning comes at.
+    pub low_battery_warn_at: u8,
+    /// The charge a device has to be charged past to be warned about again.
+    pub low_battery_rearm_at: u8,
+    /// Whether the warning is a window of Studio's, and for how many seconds.
+    pub low_battery_popup: bool,
+    pub low_battery_popup_seconds: u16,
+    /// Whether it is a Windows notification, too or instead.
+    pub low_battery_system_notification: bool,
 }
 
 impl Default for Settings {
@@ -66,6 +80,14 @@ impl Default for Settings {
             effects_before: BTreeMap::new(),
             recent_colours: Vec::new(),
             chroma_games: Vec::new(),
+            tray_names: BTreeMap::new(),
+            tray_hidden: BTreeSet::new(),
+            low_battery_warning: true,
+            low_battery_warn_at: 15,
+            low_battery_rearm_at: 25,
+            low_battery_popup: true,
+            low_battery_popup_seconds: 10,
+            low_battery_system_notification: false,
         }
     }
 }

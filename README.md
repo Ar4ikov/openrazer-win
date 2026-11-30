@@ -270,10 +270,13 @@ Razer owners to look for it, in English, Russian or Simplified Chinese.
 - **Integrations** — what works today, with its switches: **games with Razer Chroma**, the
   **Windows accent colour** on every device, **OpenRGB**, *Music*, and the local API; and what is
   planned, to vote on.
+- **Batteries** — the tray icon's tooltip and menu list every device's battery under a name of your
+  choice, with the last level of a device that is off. A small window, a Windows notification or both
+  warn when one runs low, and each device's page says when it was last charged, and to what.
 - **Updates** — what changed in each version, in English, Russian or Simplified Chinese, and a new one downloaded and
   installed when you say so. Studio looks about once a day and never interrupts; a new version is a
   small mark in the navigation. It can be skipped, and the checks turned off.
-- **Settings** — language, starting with Windows, the tray, update checks, the daemon, a report to
+- **Settings** — language, starting with Windows, the tray, the low-battery warning, update checks, the daemon, a report to
   attach when asking for help, and **Repair** and **Uninstall**.
 
 Each device is drawn from **its own product photo**: Studio traces the photo into a line drawing,

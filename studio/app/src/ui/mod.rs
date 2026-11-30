@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod audio;
+pub mod battery;
 pub mod canvas;
 pub mod device;
 pub mod edit;
