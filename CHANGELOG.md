@@ -6,6 +6,54 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-11-30
+
+### Added
+
+- **Batteries in the tray.** The tray icon's menu lists every device's
+  battery, as its tooltip did, and both keep showing the last level of a
+  device that is off or gone. *Settings* has a panel where a device can be
+  given another name there, left out, or forgotten. By
+  [@tehpingwin](https://github.com/tehpingwin) in
+  [#35](https://github.com/Ar4ikov/openrazer-win/pull/35).
+- **A low-battery warning.** A small window at the bottom of the main
+  display says which device is running low, once per discharge, and a
+  Windows notification does too if you want one. It comes at 15%, which
+  *Settings* changes, along with how long the window stays; it can be turned
+  off there ([#35](https://github.com/Ar4ikov/openrazer-win/pull/35)).
+- **When a device was last charged, and to what,** at the top of its page
+  and on its *Power* tab. The level is read once the battery has rested for
+  ten minutes, as it reads high right after charging
+  ([#35](https://github.com/Ar4ikov/openrazer-win/pull/35)).
+- **The Basilisk V4 Pro's sensor.** Its rotation, its lift-off distance and
+  asymmetric cut-off, with a lift-off and a landing distance of their own,
+  are in a *Sensor* panel on the *Performance* tab
+  ([#31](https://github.com/Ar4ikov/openrazer-win/issues/31)).
+
+### Changed
+
+- **Clicking the tray icon** puts Studio's window back in the tray if it is
+  in plain sight, and otherwise brings it to the front
+  ([#35](https://github.com/Ar4ikov/openrazer-win/pull/35)).
+
+### Fixed
+
+- **Per-key lighting on the BlackWidow V3 Pro is no longer a key off.** It
+  has no macro column, so every key was lit one place to the right of where
+  it was painted, and its first column, F1, the up arrow and a few others
+  stayed dark. The media keys, the dial and the logo can be painted too.
+  Reactive effects and games with Razer Chroma follow the same layout
+  ([#36](https://github.com/Ar4ikov/openrazer-win/issues/36)).
+- **A wireless mouse asleep as the daemon starts gets its settings back when
+  it wakes.** Until it answered for its serial it went by a stand-in, for as
+  long as the daemon ran, and the lighting, profiles and side buttons saved
+  for it were not applied. The daemon now asks again
+  ([#35](https://github.com/Ar4ikov/openrazer-win/pull/35)).
+- **Mice with no lighting, such as the DeathAdder V3 Pro, have a *Profiles*
+  tab.** A profile holds their DPI and polling rate. Noticed by
+  [@milesinthesky](https://github.com/milesinthesky) in
+  [#37](https://github.com/Ar4ikov/openrazer-win/pull/37).
+
 ## [1.7.0] - 2026-11-28
 
 ### Added
