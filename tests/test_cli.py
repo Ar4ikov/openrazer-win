@@ -328,6 +328,40 @@ def test_a_blackwidow_v3_pro_has_its_keys_a_column_earlier():
     assert keymap == keymap_for('keyboard', 'Razer BlackWidow V3 Pro 2.4 Ghz Wireless', 0x025C)
 
 
+@pytest.mark.parametrize('pid, name', [
+    (0x026C, 'Razer Huntsman V2'), (0x026B, 'Razer Huntsman V2 Tenkeyless'),
+    (0x0290, 'Razer DeathStalker V2 Pro (Wireless)'), (0x0292, 'Razer DeathStalker V2 Pro (Wired)'),
+    (0x0295, 'Razer DeathStalker V2'), (0x0296, 'Razer DeathStalker V2 Pro TKL (Wireless)'),
+    (0x02D7, 'Razer BlackWidow V4 Tenkeyless HyperSpeed (Wired)'),
+    (0x02D2, 'Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wireless)')])
+def test_other_boards_without_a_macro_column_start_a_column_earlier(pid, name):
+    """As OpenRGB lays them out, which had the BlackWidow V3 Pro right (issue #36)."""
+    standard = keymap_for('keyboard', 'Razer BlackWidow Chroma')
+    keymap = keymap_for('keyboard', name, pid)
+    assert (keymap['ESC'], keymap['A'], keymap['LEFTCTRL']) == ((0, 0), (3, 1), (5, 0))
+    assert keymap['G'] == (standard['G'][0], standard['G'][1] - 1)
+    assert 'M1' not in keymap and 'LOGO' not in keymap
+
+
+def test_where_a_row_has_a_gap_the_keys_past_it_are_where_they_always_are():
+    standard = keymap_for('keyboard', 'Razer BlackWidow Chroma')
+    deathstalker = keymap_for('keyboard', 'Razer DeathStalker V2', 0x0295)
+    assert (deathstalker['EQUALS'], deathstalker['BACKSPACE']) == ((1, 12), standard['BACKSPACE'])
+    tkl = keymap_for('keyboard', 'Razer BlackWidow V4 Tenkeyless HyperSpeed (Wired)', 0x02D7)
+    for key in ('F9', 'PAUSE', 'INS', 'PAGEUP', 'DELETE', 'UPARROW', 'SPACE', 'RIGHTARROW'):
+        assert tkl[key] == standard[key], key
+    for key in ('F8', 'BACKSPACE', 'BACKSLASH', 'RETURN', 'RIGHTSHIFT', 'LEFTALT'):
+        assert tkl[key] == (standard[key][0], standard[key][1] - 1), key
+
+
+def test_the_huntsman_v2_has_its_media_keys_and_the_pro_tkl_no_print_screen():
+    huntsman = keymap_for('keyboard', 'Razer Huntsman V2', 0x026C)
+    assert (huntsman['MEDIA_BACK'], huntsman['MUTE']) == ((0, 17), (0, 20))
+    assert 'VOL_UP' not in huntsman
+    tkl = keymap_for('keyboard', 'Razer DeathStalker V2 Pro TKL (Wired)', 0x0298)
+    assert not {'PRTSCR', 'SCRLK', 'PAUSE'} & set(tkl)
+
+
 def test_keymap_families_are_distinct():
     keymaps = get_keymaps()
     assert set(keymaps) >= {'default', 'tartarus', 'orbweaver'}

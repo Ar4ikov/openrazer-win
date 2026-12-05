@@ -119,11 +119,18 @@ pub struct Run {
 /// dial (or M6) and the macro keys are in column 1, and every other key is a
 /// column later than on any other board.  Their media keys are in the
 /// matrix too, and rows 6 and 7 are the underglow.  The BlackWidow V3 Pro
-/// has no macro column, so Esc is in column 0 and every key a column earlier.
+/// has no macro column, so Esc is in column 0 and every key a column earlier;
+/// so have the Huntsman V2, the DeathStalker V2 and the BlackWidow V4
+/// Tenkeyless, as OpenRGB lays them out, some with a gap in a row.
 #[derive(Debug)]
 pub struct Board {
     /// How many columns later than usual the keys start.
     pub shift: i8,
+    /// Rows with a gap: `(row, column)`, from which standard column on the
+    /// keys of that row are where every other board has them.
+    pub back: &'static [(u8, u8)],
+    /// Keys of the standard layout the board has no light for.
+    pub unlit: &'static [(u8, u8)],
     /// The macro keys: their matrix column, the key above them and their
     /// names from the top.
     pub macros: Option<(u8, &'static str, [&'static str; 5])>,
@@ -131,8 +138,28 @@ pub struct Board {
     pub extra: &'static [(u8, u8, f32, f32, f32, f32, &'static str)],
     /// The lights past the keys.  Cells of those rows in no run are not wired.
     pub runs: &'static [Run],
-    /// Where the logo is in the matrix, if that is not where others have it.
-    pub logo: Option<(u8, u8)>,
+    /// Where the logo is in the matrix.
+    pub logo: Logo,
+}
+
+/// Where a board's logo lights, in its matrix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Logo {
+    /// At row 0, column 20, as on most boards.
+    Usual,
+    At(u8, u8),
+    /// Not in the matrix: that cell, if anything, is a key.
+    Unlit,
+}
+
+impl Logo {
+    pub fn cell(self) -> Option<(u8, u8)> {
+        match self {
+            Logo::Usual => Some((0, 20)),
+            Logo::At(row, col) => Some((row, col)),
+            Logo::Unlit => None,
+        }
+    }
 }
 
 /// Previous, play, next and mute, over the numpad.
@@ -149,24 +176,59 @@ const V3_PRO_MEDIA_KEYS: &[(u8, u8, f32, f32, f32, f32, &str)] = &[
     (0, 20, 20.88, 0.14, 0.72, 0.72, "Next"), (0, 21, 22.1, -0.05, 1.1, 1.1, "Mute"),
 ];
 
+/// The Huntsman V2's, a column nearer than the BlackWidow V4's.
+#[rustfmt::skip]
+const HUNTSMAN_V2_MEDIA_KEYS: &[(u8, u8, f32, f32, f32, f32, &str)] = &[
+    (0, 17, 18.6, 0.05, 0.9, 0.9, "Prev"), (0, 18, 19.55, 0.05, 0.9, 0.9, "Play"),
+    (0, 19, 20.5, 0.05, 0.9, 0.9, "Next"), (0, 20, 21.45, 0.05, 0.9, 0.9, "Mute"),
+];
+
 const SIDE_GLOW: [Run; 2] = [Run { row: 6, first: 0, count: 9, place: Place::Left, side: 0 }, Run { row: 6, first: 9, count: 9, place: Place::Right, side: 0 }];
 
 /// As its owner's photo of it shows (issue #36), with every key of Studio's
 /// layout lit but two; the media keys and the logo are where OpenRGB has them.
-static BLACKWIDOW_V3_PRO: Board = Board { shift: -1, macros: None, extra: V3_PRO_MEDIA_KEYS, runs: &[], logo: Some((3, 14)) };
+static BLACKWIDOW_V3_PRO: Board = Board { extra: V3_PRO_MEDIA_KEYS, logo: Logo::At(3, 14), ..NO_MACRO_COLUMN };
 
-static BLACKWIDOW_V4: Board =
-    Board { shift: 1, macros: Some((1, "M6", ["M5", "M4", "M3", "M2", "M1"])), extra: MEDIA_KEYS, runs: &SIDE_GLOW, logo: None };
+/// A board whose Esc is in column 0, as OpenRGB has it: nothing past the
+/// keys, and no logo in the matrix.
+const NO_MACRO_COLUMN: Board = Board { shift: -1, back: &[], unlit: &[], macros: None, extra: &[], runs: &[], logo: Logo::Unlit };
+
+static HUNTSMAN_V2: Board = Board { extra: HUNTSMAN_V2_MEDIA_KEYS, ..NO_MACRO_COLUMN };
+
+/// The Huntsman V2 Tenkeyless, and the DeathStalker V2 Pro.
+static PLAIN_NO_MACRO_COLUMN: Board = NO_MACRO_COLUMN;
+
+/// Backspace is where other boards have it, and so the keys past it.
+static DEATHSTALKER_V2: Board = Board { back: &[(1, 14)], ..NO_MACRO_COLUMN };
+
+/// No light over Print Screen, Scroll Lock and Pause.
+static DEATHSTALKER_V2_PRO_TKL: Board = Board { unlit: &[(0, 15), (0, 16), (0, 17)], ..NO_MACRO_COLUMN };
+
+/// From F9, Insert, Delete, the up arrow and the space bar on, the keys are
+/// where other boards have them.
+static BLACKWIDOW_V4_TKL: Board = Board { back: &[(0, 11), (1, 15), (2, 15), (4, 15), (5, 6)], ..NO_MACRO_COLUMN };
+
+static BLACKWIDOW_V4: Board = Board {
+    shift: 1,
+    back: &[],
+    unlit: &[],
+    macros: Some((1, "M6", ["M5", "M4", "M3", "M2", "M1"])),
+    extra: MEDIA_KEYS,
+    runs: &SIDE_GLOW,
+    logo: Logo::Unlit,
+};
 
 static BLACKWIDOW_V4_PRO: Board = Board {
     shift: 1,
+    back: &[],
+    unlit: &[],
     macros: Some((1, "Dial", ["M5", "M4", "M3", "M2", "M1"])),
     extra: MEDIA_KEYS,
     // Round the wrist rest: three down its left side, one in the corner,
     // twelve along the front, the other corner and three up the right
     // side, as its owner found them (issue #19).
     runs: &[SIDE_GLOW[0], SIDE_GLOW[1], Run { row: 7, first: 0, count: 20, place: Place::Front, side: 3 }],
-    logo: None,
+    logo: Logo::Unlit,
 };
 
 /// What is particular to the board with this USB product id.
@@ -174,6 +236,12 @@ pub fn board(pid: u64) -> Option<&'static Board> {
     match pid {
         // On the cable, and on its receiver.
         0x025A | 0x025C => Some(&BLACKWIDOW_V3_PRO),
+        0x026C => Some(&HUNTSMAN_V2),
+        0x026B | 0x0290 | 0x0292 => Some(&PLAIN_NO_MACRO_COLUMN),
+        0x0295 => Some(&DEATHSTALKER_V2),
+        0x0296 | 0x0298 => Some(&DEATHSTALKER_V2_PRO_TKL),
+        // The BlackWidow V4 Tenkeyless, and its low-profile model.
+        0x02D2 | 0x02D4 | 0x02D5 | 0x02D7 => Some(&BLACKWIDOW_V4_TKL),
         0x0287 => Some(&BLACKWIDOW_V4),
         0x028D => Some(&BLACKWIDOW_V4_PRO),
         _ => None,
@@ -181,6 +249,31 @@ pub fn board(pid: u64) -> Option<&'static Board> {
 }
 
 impl Board {
+    /// The matrix column of the key at standard column `col` of `row`, if the
+    /// board has a light there.
+    pub fn column(&self, row: u8, col: u8) -> Option<u8> {
+        if self.unlit.contains(&(row, col)) {
+            return None;
+        }
+        if self.past_gap(row, col) {
+            return Some(col);
+        }
+        col.checked_add_signed(self.shift)
+    }
+
+    /// The standard column of the key at matrix column `col` of `row`.
+    pub fn standard(&self, row: u8, col: u8) -> i16 {
+        if self.past_gap(row, col) {
+            col as i16
+        } else {
+            col as i16 - self.shift as i16
+        }
+    }
+
+    fn past_gap(&self, row: u8, col: u8) -> bool {
+        self.back.iter().any(|&(r, from)| r == row && col >= from)
+    }
+
     /// The macro column `gap` left of the board and `width` wide, with the
     /// key above it, in this board's matrix.
     pub fn macro_keys(&self, gap: f32, width: f32, rows: usize) -> Vec<KeyCap> {
@@ -227,7 +320,6 @@ pub fn keyboard(rows: usize, columns: usize, variant: Variant, macro_column: boo
 /// board has, to fit onto a photo.
 pub fn keyboard_on(rows: usize, columns: usize, variant: Variant, complete: bool, board: Option<&Board>) -> Layout {
     let shift_down = rows == 5;
-    let across = board.map_or(0, |b| b.shift);
     let extra = match variant {
         Variant::Ansi => ANSI,
         Variant::Iso => ISO,
@@ -243,8 +335,13 @@ pub fn keyboard_on(rows: usize, columns: usize, variant: Variant, complete: bool
             row
         };
         let first = shift_down && row == 1 && col == 1;
-        // Every column in the table is 1 or more.
-        let col = col.saturating_add_signed(across);
+        let col = match board {
+            Some(board) => match board.column(row, col) {
+                Some(col) => col,
+                None => continue,
+            },
+            None => col,
+        };
         if matrix_row as usize >= rows || col as usize >= columns {
             continue;
         }
@@ -399,7 +496,7 @@ mod tests {
             assert_eq!(find(&layout, row, col).map(|k| k.label), Some(label), "{row}·{col}");
         }
         assert_eq!(find(&layout, 0, 19).unwrap().label, "Play");
-        assert_eq!(board.logo, Some((3, 14)));
+        assert_eq!(board.logo, Logo::At(3, 14));
         assert!(find(&layout, 3, 14).is_none(), "the logo's own cell");
         assert!(layout.keys.iter().all(|k| k.x >= 0.0), "nothing left of Esc");
         for (i, a) in layout.keys.iter().enumerate() {
@@ -407,6 +504,50 @@ mod tests {
                 assert!((a.row, a.col) != (b.row, b.col), "{a:?} and {b:?} share an LED");
             }
         }
+    }
+
+    #[test]
+    fn other_boards_without_a_macro_column_start_a_column_early() {
+        // As OpenRGB has them, which had the BlackWidow V3 Pro right.
+        for (pid, columns) in [(0x026C, 22), (0x026B, 18), (0x0290, 22), (0x0292, 22), (0x0295, 22), (0x0296, 17), (0x0298, 17), (0x02D2, 18), (0x02D7, 18)] {
+            let board = board(pid).unwrap_or_else(|| panic!("{pid:04X}"));
+            let layout = keyboard_on(6, columns, Variant::Ansi, true, Some(board));
+            for (row, col, label) in [(0, 0, "Esc"), (1, 0, "`"), (3, 1, "A"), (3, 5, "G"), (5, 0, "Ctrl")] {
+                assert_eq!(find(&layout, row, col).map(|k| k.label), Some(label), "{pid:04X} {row}·{col}");
+            }
+            // The last column of a tenkeyless board was off its matrix.
+            assert!(layout.keys.iter().any(|k| k.label == "→"), "{pid:04X}");
+            assert!(layout.keys.iter().all(|k| (k.col as usize) < columns));
+            for (i, a) in layout.keys.iter().enumerate() {
+                for b in &layout.keys[i + 1..] {
+                    assert!((a.row, a.col) != (b.row, b.col), "{pid:04X}: {a:?} and {b:?} share an LED");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn past_a_gap_in_a_row_the_keys_are_where_they_always_are() {
+        let deathstalker = keyboard_on(6, 22, Variant::Ansi, true, board(0x0295));
+        assert_eq!(find(&deathstalker, 1, 12).unwrap().label, "=");
+        assert_eq!(find(&deathstalker, 1, 14).unwrap().label, "Backspace");
+        assert!(find(&deathstalker, 1, 13).is_none());
+        let tkl = board(0x02D7).unwrap();
+        let layout = keyboard_on(6, 18, Variant::Ansi, true, Some(tkl));
+        for (row, col, label) in [
+            (0, 9, "F8"), (0, 11, "F9"), (0, 17, "Pause"), (1, 13, "Backspace"), (1, 15, "Ins"), (2, 13, "\\"), (2, 15, "Del"),
+            (3, 13, "Enter"), (4, 13, "Shift"), (4, 16, "↑"), (5, 2, "Alt"), (5, 7, ""), (5, 17, "→"),
+        ] {
+            assert_eq!(find(&layout, row, col).map(|k| k.label), Some(label), "{row}·{col}");
+        }
+        assert_eq!((tkl.standard(0, 9), tkl.standard(0, 11), tkl.standard(5, 2)), (10, 11, 3));
+    }
+
+    #[test]
+    fn the_deathstalker_v2_pro_tenkeyless_has_no_print_screen() {
+        let layout = keyboard_on(6, 17, Variant::Ansi, true, board(0x0298));
+        assert!(!layout.keys.iter().any(|k| ["PrtSc", "ScrLk", "Pause"].contains(&k.label)));
+        assert_eq!(find(&layout, 1, 14).unwrap().label, "Ins");
     }
 
     #[test]

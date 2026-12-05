@@ -504,12 +504,12 @@ fn groups(art: &Art) -> Vec<(&'static str, Vec<(u8, u8)>)> {
         (t("Arrows"), named(&["←", "↑", "→", "↓"])),
         (t("Letters"), named(&letters)),
         (t("Numbers"), art.shapes.iter().filter_map(|s| match s.region {
-            Region::Cell(1, c) if (2..=11).contains(&(c as i16 - art.key_shift as i16)) && s.label.len() == 1 => Some((1, c)),
+            Region::Cell(1, c) if (2..=11).contains(&art.standard_column(1, c)) && s.label.len() == 1 => Some((1, c)),
             _ => None,
         }).collect()),
         (t("F-keys"), named(&fkeys)),
         (t("Numpad"), art.shapes.iter().filter_map(|s| match s.region {
-            Region::Cell(r, c) if c as i16 >= 18 + art.key_shift as i16 && (1..=5).contains(&r) => Some((r, c)),
+            Region::Cell(r, c) if art.standard_column(r, c) >= 18 && (1..=5).contains(&r) => Some((r, c)),
             _ => None,
         }).collect()),
         (t("Macro keys"), named(&["M1", "M2", "M3", "M4", "M5", "M6"])),

@@ -109,8 +109,8 @@ pub struct Art {
     pub unit: f32,
     /// Shapes that are the light itself (a logo), drawn at full strength.
     vivid: Vec<bool>,
-    /// How many matrix columns later than usual a keyboard's keys start.
-    pub key_shift: i8,
+    /// What is particular to a keyboard's matrix, if anything is.
+    pub board: Option<&'static layout::Board>,
 }
 
 /// What the daemon says about the device's LEDs.
@@ -166,6 +166,11 @@ impl Leds {
 }
 
 impl Art {
+    /// The column a keyboard's key at `col` of matrix row `row` has on a standard board.
+    pub fn standard_column(&self, row: u8, col: u8) -> i16 {
+        self.board.map_or(col as i16, |board| board.standard(row, col))
+    }
+
     /// Draw a device of `kind` with the capabilities `caps`, from `photo` if there is one.
     #[cfg(test)]
     pub fn build(kind: &str, caps: &Value, photo: Option<&image::RgbaImage>) -> Art {
@@ -236,7 +241,7 @@ impl Art {
         }
         let bbox = [(l - x0) as f32, (t - y0) as f32, (r + 1 - x0) as f32, (b + 1 - y0) as f32];
         let vivid = shapes.iter().map(|s| matches!(s.geom, Geom::Pixels(..))).collect();
-        let mut art = Art { w, h, owner: vec![0; w * h], glow: vec![0; w * h], lines, body, bbox, shapes, photo, variant, unit, vivid, key_shift: 0 };
+        let mut art = Art { w, h, owner: vec![0; w * h], glow: vec![0; w * h], lines, body, bbox, shapes, photo, variant, unit, vivid, board: None };
         art.light_up();
         art
     }
@@ -614,8 +619,8 @@ fn keyboard(traced: Option<Trace>, leds: &Leds, keypad: bool, forced: Option<Var
         pos2(fit.x + (layout.width - 2.0) * fit.unit, fit.y + 0.5 * fit.unit)
     };
     let logo_radius = fit.unit * 0.45;
-    let (row, col) = leds.board.and_then(|b| b.logo).unwrap_or((0, 20));
-    if leds.rows > row as usize && leds.columns > 20 && !layout.keys.iter().any(|k| (k.row, k.col) == (row, col)) && !keypad {
+    let logo = leds.board.map_or(layout::Logo::Usual, |b| b.logo).cell();
+    if let Some((row, col)) = logo.filter(|&(row, col)| leds.rows > row as usize && leds.columns > 20 && !layout.keys.iter().any(|k| (k.row, k.col) == (row, col)) && !keypad) {
         shapes.push(Shape { region: Region::Cell(row, col), geom: Geom::Dot(logo_at, logo_radius), label: "Logo".into() });
     }
     for zone in &leds.zones {
@@ -653,7 +658,7 @@ fn keyboard(traced: Option<Trace>, leds: &Leds, keypad: bool, forced: Option<Var
         }
     }
     let mut art = Art::finish(trace, shapes, photo, variant, fit.unit);
-    art.key_shift = leds.board.map_or(0, |b| b.shift);
+    art.board = leds.board;
     art
 }
 
@@ -1211,7 +1216,7 @@ mod tests {
         assert_eq!(at(0, 2).unwrap().label, "Esc");
         assert_eq!(at(0, 1).unwrap().label, "Dial");
         assert_eq!(at(0, 20).unwrap().label, "Play", "no logo: that LED is a media key");
-        assert_eq!(art.key_shift, 1);
+        assert_eq!(art.board.map(|b| b.shift), Some(1));
         let centre = |r: u8, c: u8| at(r, c).unwrap().bounds(&art).center();
         let middle = (art.bbox[0] + art.bbox[2]) / 2.0;
         // The sides: down the left, up the right; the rest round the front.
@@ -1234,11 +1239,26 @@ mod tests {
             assert_eq!(at(0, 0), Some("Esc"));
             assert_eq!(at(3, 14), Some("Logo"));
             assert_eq!(at(0, 20), Some("Next"));
-            assert_eq!(art.key_shift, -1);
+            assert_eq!(art.board.map(|b| b.shift), Some(-1));
             let cells = art.shapes.iter().filter(|s| matches!(s.region, Region::Cell(..))).count();
             let distinct: std::collections::HashSet<_> = art.shapes.iter().filter(|s| matches!(s.region, Region::Cell(..))).map(|s| s.region).collect();
             assert_eq!(cells, distinct.len(), "each LED drawn once");
         }
+    }
+
+    #[test]
+    fn a_huntsman_v2_has_its_media_keys_and_no_logo() {
+        let mut caps = caps("keyboard", Some([6, 22]), &["backlight"]);
+        caps["pid"] = json!(0x026C);
+        let art = Art::build("keyboard", &caps, None);
+        let at = |r: u8, c: u8| art.shapes.iter().find(|s| s.region == Region::Cell(r, c)).map(|s| s.label.as_str());
+        assert_eq!((at(0, 0), at(0, 17), at(0, 20)), (Some("Esc"), Some("Prev"), Some("Mute")));
+        assert!(!art.shapes.iter().any(|s| s.label == "Logo"));
+        // The numpad as a group: by where its keys are on other boards.
+        assert_eq!(art.standard_column(2, 17), 18);
+        caps["pid"] = json!(0x0295);
+        let art = Art::build("keyboard", &caps, None);
+        assert!(!art.shapes.iter().any(|s| s.label == "Logo" || s.region == Region::Cell(0, 20)), "the DeathStalker V2 has nothing there");
     }
 
     #[test]
