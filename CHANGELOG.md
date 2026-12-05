@@ -6,6 +6,39 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-05
+
+### Fixed
+
+- **A wireless mouse on its cable with its receiver still plugged in is two
+  devices again.** It answers for one serial both ways, and the daemon took
+  the two for one: what was meant for the cable went to the receiver, which
+  no longer reaches the mouse, so its battery timed out, it did not show as
+  charging, and choosing it on the home page opened the receiver's page. The
+  link that answers goes by the serial, and the other waits, as a mouse
+  asleep does, until the cable is out
+  ([#38](https://github.com/Ar4ikov/openrazer-win/issues/38)).
+- **A keyboard with no macro keys keeps its volume dial.** The daemon put
+  every keyboard it could read into driver mode, where the dial of the Ornata
+  V2 and others turns into a mouse wheel and scrolls the page. A keyboard
+  with nothing to bind now stays in its normal mode, where its own firmware
+  does the Fn layer, game mode and the dial
+  ([#40](https://github.com/Ar4ikov/openrazer-win/issues/40)). One with
+  macro keys still scrolls while its keys are handled; the README says how
+  to give it the volume back.
+- **Per-key lighting is no longer a key off on the Huntsman V2 and V2
+  Tenkeyless, the DeathStalker V2, V2 Pro and V2 Pro Tenkeyless, and the
+  BlackWidow V4 Tenkeyless and its low-profile model.** Like the BlackWidow
+  V3 Pro in 1.7.1, they have no macro column, and every key lit one place to
+  the right of where it was painted; on the tenkeyless boards the last
+  column was not drawn at all. They are laid out as OpenRGB has them, and
+  the Huntsman V2's media keys can be painted too. Reactive effects, games
+  with Razer Chroma and OpenRGB follow the same layout.
+- **The BlackWidow V4 X's six macro keys** are on the *Keys* tab before they
+  are first pressed.
+- A keyboard that cannot be reached through its receiver, as while it is on
+  its cable, no longer fills the daemon's log with a line a minute.
+
 ## [1.7.1] - 2026-11-30
 
 ### Added
