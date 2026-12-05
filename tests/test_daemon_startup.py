@@ -281,3 +281,76 @@ def test_a_stand_in_is_not_asked_about_at_every_poll(persistence):
         assert not [r for r in fake.sent_reports if (r.command_class, r.command_id) == (0x00, 0x82)]
     finally:
         service.stop()
+
+
+def _battery_reads(fake):
+    return [r for r in fake.sent_reports if (r.command_class, r.command_id) == (0x07, 0x80)]
+
+
+def test_a_mouse_on_its_cable_and_its_receiver_goes_by_its_serial_once(persistence, monkeypatch):
+    """Both links answer for one serial, and calls for the cable went to the
+    receiver, which no longer reaches the mouse (issue #38)."""
+    from openrazer_win.protocol.report import Status
+
+    receiver = FakeRazerDevice(0x00E3, 'Razer Basilisk V4 Pro (Wireless)', serial='IO2641H39001044')
+    backend = FakeHidBackend([receiver])
+    service = DaemonService(backend=backend, persistence=persistence, enable_effects=False)
+    monkeypatch.setattr(server_module, 'SERIAL_RETRY', 0.0)
+    try:
+        service.start()
+        # Plugged into its cable: it talks there, and no longer through the receiver.
+        cable = backend.add(FakeRazerDevice(0x00E2, 'Razer Basilisk V4 Pro (Wired)',
+                                            serial='IO2641H39001044'))
+        receiver.force_status = Status.TIMEOUT
+        service.poll_hotplug()
+        listed = {row['pid']: row['serial'] for row in service.rpc_list_devices()}
+        assert listed == {0x00E2: 'IO2641H39001044', 0x00E3: 'RZ153200E3'}
+        receiver.state.sent.clear()
+        service.rpc_call('IO2641H39001044', 'get_battery_level', [])
+        assert _battery_reads(cable) and not _battery_reads(receiver)
+        # Still on the cable: the receiver is not given the serial back.
+        service.poll_hotplug()
+        assert service.manager.by_pid(0x00E3).serial == 'RZ153200E3'
+        # Off the cable, and the receiver reaches it again.
+        backend.remove(cable)
+        receiver.force_status = None
+        service.poll_hotplug()
+        assert [row['serial'] for row in service.rpc_list_devices()] == ['IO2641H39001044']
+    finally:
+        service.stop()
+
+
+def test_of_two_links_that_both_answer_the_first_keeps_the_serial(persistence, monkeypatch):
+    receiver = FakeRazerDevice(0x00E3, 'Razer Basilisk V4 Pro (Wireless)', serial='IO2641H39001044')
+    backend = FakeHidBackend([receiver])
+    service = DaemonService(backend=backend, persistence=persistence, enable_effects=False)
+    monkeypatch.setattr(server_module, 'SERIAL_RETRY', 0.0)
+    try:
+        service.start()
+        backend.add(FakeRazerDevice(0x00E2, 'Razer Basilisk V4 Pro (Wired)', serial='IO2641H39001044'))
+        for _ in range(2):
+            service.poll_hotplug()
+            listed = {row['pid']: row['serial'] for row in service.rpc_list_devices()}
+            assert listed == {0x00E3: 'IO2641H39001044', 0x00E2: 'RZ153200E2'}
+    finally:
+        service.stop()
+
+
+def test_a_device_that_will_not_set_up_stops_filling_the_log(persistence, monkeypatch, caplog):
+    """A keyboard on its cable is not reached through its receiver, and the
+    daemon said so once a minute for as long as it ran (issue #38's log)."""
+    from openrazer_win.protocol.report import Status
+
+    fake = FakeRazerDevice(0x025C, 'Razer BlackWidow V3 Pro 2.4 Ghz Wireless')
+    service = DaemonService(backend=FakeHidBackend([fake]), persistence=persistence,
+                            enable_effects=False)
+    monkeypatch.setattr(server_module, 'RETRY_DELAYS', (0.0,))
+    fake.force_status = Status.TIMEOUT
+    try:
+        with caplog.at_level('INFO', logger='openrazer_win.daemon.server'):
+            service.start()
+            for _ in range(10):
+                service.poll_hotplug()
+        assert len([r for r in caplog.records if 'could not set up' in r.getMessage()]) == 1
+    finally:
+        service.stop()

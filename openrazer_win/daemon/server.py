@@ -192,6 +192,7 @@ class DaemonService:
         # USB first: a sweep of the radio listens for seconds.  The first poll does it.
         self.manager.scan(sweep_bluetooth=False)
         for device in self.manager.devices:
+            self._one_serial_each(device)
             self._initialise(device)
         if self.effects is not None:
             self.effects.start()
@@ -228,8 +229,11 @@ class DaemonService:
             attempts = self._pending.get(device, (0, 0.0))[0] + 1
             delay = RETRY_DELAYS[min(attempts, len(RETRY_DELAYS)) - 1]
             self._pending[device] = (attempts, time.monotonic() + delay)
-            logger.warning('could not set up %s yet (%s); trying again in %.0fs',
-                           device.name, error or type(error).__name__, delay)
+            # Once a minute from then on, for as long as the daemon runs: a
+            # keyboard on its cable is not reached through its receiver.
+            level = logging.WARNING if attempts <= len(RETRY_DELAYS) else logging.DEBUG
+            logger.log(level, 'could not set up %s yet (%s); trying again in %.0fs',
+                       device.name, error or type(error).__name__, delay)
             return False
         if self._pending.pop(device, None) is not None:
             logger.info('%s is set up', device.name)
@@ -263,7 +267,10 @@ class DaemonService:
         current = self.manager.devices
         present = {device.serial for device in current}
         for device in current:
-            if device not in before and self._initialise(device) and self.accent.colour:
+            if device in before:
+                continue
+            self._one_serial_each(device)
+            if self._initialise(device) and self.accent.colour:
                 # Away when the colour last changed, perhaps: it is told now.
                 self._paint_accent(device, self.accent.colour)
         now = time.monotonic()
@@ -308,6 +315,8 @@ class DaemonService:
         except Exception:  # noqa: BLE001 - asked again later
             logger.debug('asking %s for its serial', device.name, exc_info=True)
             return
+        if not self._one_serial_each(device):
+            return
         logger.info('%s answers for its serial now; setting it up as itself', device.name)
         if self.effects is not None:
             self.effects.clear_serial(stand_in)
@@ -315,6 +324,44 @@ class DaemonService:
             self.keys.detach(device)
         if self._initialise(device) and self.accent.colour:
             self._paint_accent(device, self.accent.colour)
+
+    def _one_serial_each(self, device) -> bool:
+        """Keep two links to one device from going by one serial.
+
+        A wireless mouse answers for its serial on its cable and through its
+        receiver alike, and both are listed while it charges.  Everything here
+        knows a device by its serial -- Studio, the CLI, what is saved for it
+        -- so the two were taken for one: a call meant for the cable went to
+        the receiver and timed out, and Studio opened the wrong one (issue #38).
+        The link that still answers keeps the serial; the other goes by its
+        stand-in, as a mouse asleep does, until it answers and its twin is gone.
+
+        False if `device` is the one that went back to its stand-in.
+        """
+        serial = device.serial
+        twin = next((other for other in self.manager.devices
+                     if other is not device and other.serial == serial), None)
+        if twin is None or getattr(device, 'give_up_serial', None) is None:
+            return True
+        try:
+            # One without the means to say is taken at its word.
+            answers = getattr(twin, 'still_answers', lambda: True)()
+        except Exception:  # noqa: BLE001 - a link that fails to answer is the one let go
+            answers = False
+        if answers or getattr(twin, 'give_up_serial', None) is None:
+            device.give_up_serial()
+            logger.info('%s goes by %s while %s answers for %s', device.name,
+                        device.serial, twin.name, serial)
+            return False
+        # Set up under the serial already: its effect and keys go with it.
+        if self.effects is not None:
+            self.effects.clear_serial(serial)
+        if self.keys is not None:
+            self.keys.detach(twin)
+        twin.give_up_serial()
+        logger.info('%s answers for %s now; %s goes by %s', device.name, serial,
+                    twin.name, twin.serial)
+        return True
 
     # -- integrations --------------------------------------------------------
     def _paint_accent(self, device, colour) -> None:

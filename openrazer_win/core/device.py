@@ -311,6 +311,17 @@ class RazerDevice:
         self._serial = found
         return True
 
+    def still_answers(self) -> bool:
+        """Whether the device gives the serial it goes by when asked again.
+
+        A mouse on its cable no longer answers through its receiver.
+        """
+        return self._read_serial() == self._serial
+
+    def give_up_serial(self) -> None:
+        """Go by the stand-in again: another link to the device goes by its serial."""
+        self._serial = self._fallback_serial()
+
     def _fallback_serial(self) -> str:
         return 'RZ{0:04X}{1:04X}'.format(self.info.vid, self.info.pid)
 
