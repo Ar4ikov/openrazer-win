@@ -159,8 +159,12 @@ mode*, where it hands its macro keys and its whole Fn layer to the host, and the
 layer itself — Fn+F1 is still Mute — with the same per-keyboard tables, generated from the
 driver's C. A keyboard is only switched over once all of that is in place for it; if the daemon
 cannot read its key report, or runs with `--no-keys`, the keyboard stays in normal mode and keeps
-its Fn layer to itself. `openrazer-win macro watch` prints the raw key reports, for working out a
-keyboard that does not respond.
+its Fn layer to itself. So does a keyboard with no macro keys, which would gain nothing: its Fn
+layer, game mode and volume dial work as they do with no software at all. In driver mode a volume
+dial or roller turns into a mouse wheel that Windows cannot tell from the mouse's, so on a board
+with both, such as the BlackWidow V4 Pro, it scrolls the page while the daemon handles the keys;
+`openrazer-win daemon restart --no-keys` gives it the volume back. `openrazer-win macro watch`
+prints the raw key reports, for working out a keyboard that does not respond.
 
 ### Mouse side buttons
 
