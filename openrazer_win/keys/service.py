@@ -47,6 +47,7 @@ from .mouse import BUTTON_KEYS, ButtonHook
 BOARD_MACRO_KEYS = {
     0x0287: ('M1', 'M2', 'M3', 'M4', 'M5', 'M6'),
     0x028D: ('M1', 'M2', 'M3', 'M4', 'M5', 'DIAL'),
+    0x0293: ('M1', 'M2', 'M3', 'M4', 'M5', 'M6'),     # the V4 X
 }
 
 logger = logging.getLogger(__name__)
@@ -294,6 +295,14 @@ class KeyService:
         with self._lock:
             if serial in self._bindings:
                 return True
+        if not self.macro_keys(device) and not self.macros.bindings(serial):
+            # Nothing to bind: its Fn layer, game mode and volume dial are as
+            # good in its own hands.  Better, for the dial: in driver mode it
+            # turns into a mouse wheel that Windows cannot tell from the
+            # mouse's, and scrolls the page (issue #40).
+            logger.info('leaving the keys of %s to the keyboard: it has no macro keys',
+                        device.name)
+            return False
         binding = _Binding(device, serial, self.table_for(device.pid))
         # The scan that found the device already listed its collections.
         collections = getattr(device, 'hid_collections', None)

@@ -114,6 +114,51 @@ def test_a_keyboard_without_one_keeps_its_own_fn_layer(tmp_path):
         service.stop()
 
 
+def _keyboard(tmp_path, pid, name, bindings=None):
+    fake = FakeRazerDevice(pid, name, interface=2, keys=True, serial='KB0001')
+    backend = FakeHidBackend([fake])
+    macros = MacroStore(str(tmp_path / 'm.json'))
+    for key, action in (bindings or {}).items():
+        macros.set('KB0001', key, action)
+    keys = KeyService(backend, macros=macros, injector=RecordingInjector(), hook=FakeHook())
+    service = DaemonService(backend=backend, persistence=Persistence(str(tmp_path / 'p.json')),
+                            enable_effects=False, keys=keys, macros=macros)
+    service.start()
+    return service, keys, fake
+
+
+def test_a_keyboard_with_no_macro_keys_keeps_its_own_keys(tmp_path):
+    """Its Fn layer and game mode work as well in its own hands, and its
+    volume dial only changes the volume there: in driver mode it scrolls the
+    page like a mouse wheel (issue #40)."""
+    service, keys, fake = _keyboard(tmp_path, 0x025D, 'Razer Ornata V2')
+    try:
+        assert not keys.handles(service.manager.devices[0])
+        assert fake.state.device_mode == (0x00, 0x00)
+    finally:
+        service.stop()
+
+
+def test_one_with_something_bound_on_it_is_still_handled(tmp_path):
+    service, keys, fake = _keyboard(tmp_path, 0x025D, 'Razer Ornata V2', bindings={
+        'M1': {'type': 'text', 'text': 'hello'}})
+    try:
+        assert keys.handles(service.manager.devices[0])
+        assert fake.state.device_mode == (0x03, 0x00)
+    finally:
+        service.stop()
+
+
+def test_the_blackwidow_v4_x_has_its_six_macro_keys(tmp_path):
+    service, keys, fake = _keyboard(tmp_path, 0x0293, 'Razer BlackWidow V4 X')
+    try:
+        device = service.manager.devices[0]
+        assert keys.macro_keys(device) == ['M1', 'M2', 'M3', 'M4', 'M5', 'M6']
+        assert fake.state.device_mode == (0x03, 0x00)
+    finally:
+        service.stop()
+
+
 def test_without_the_hook_nothing_is_taken_over(tmp_path):
     class DeadHook(FakeHook):
         def start(self):
