@@ -110,6 +110,37 @@ impl SensorEdit {
     }
 }
 
+/// A wheel's finer settings: how strong acceleration and Smart Reel are, 0 to
+/// 4, and which of its modes the button under it goes through.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelEdit {
+    pub acceleration: i64,
+    pub smart_reel: i64,
+    pub cycled: [bool; 3],
+}
+
+impl WheelEdit {
+    fn read(wheel: &Value) -> WheelEdit {
+        let mut cycled = [false; 3];
+        for mode in wheel["cycled_modes"].as_array().into_iter().flatten().filter_map(Value::as_u64) {
+            if let Some(on) = cycled.get_mut(mode as usize) {
+                *on = true;
+            }
+        }
+        // A mouse never told goes through all of them.
+        if !cycled.contains(&true) {
+            cycled = [true; 3];
+        }
+        let level = |key: &str| wheel[key].as_i64().unwrap_or(0);
+        WheelEdit { acceleration: level("acceleration_level"), smart_reel: level("smart_reel_level"), cycled }
+    }
+
+    /// The modes the button goes through, in the wheel's order.
+    pub fn modes(&self) -> Vec<i64> {
+        (0..3).filter(|&mode| self.cycled[mode as usize]).collect()
+    }
+}
+
 #[derive(Default)]
 pub struct DeviceEdit {
     pub zone: Option<String>,
@@ -121,6 +152,7 @@ pub struct DeviceEdit {
     pub scroll_mode: Option<i64>,
     pub scroll_acceleration: Option<bool>,
     pub smart_reel: Option<bool>,
+    pub wheel: Option<WheelEdit>,
     pub sensor: Option<SensorEdit>,
     pub keyswitch: Option<String>,
     pub idle_minutes: Option<f32>,
@@ -159,6 +191,7 @@ impl DeviceEdit {
             self.scroll_mode = self.scroll_mode.or(detail.scroll_mode);
             self.scroll_acceleration = self.scroll_acceleration.or(detail.scroll_acceleration);
             self.smart_reel = self.smart_reel.or(detail.smart_reel);
+            self.wheel = self.wheel.or(detail.scroll_wheel.as_ref().map(WheelEdit::read));
             self.sensor = self.sensor.or(detail.sensor.as_ref().map(SensorEdit::read));
             self.keyswitch = self.keyswitch.take().or_else(|| detail.keyswitch.clone());
             self.idle_minutes = self.idle_minutes.or(detail.idle_time.map(|s| s as f32 / 60.0));
@@ -248,6 +281,7 @@ impl DeviceEdit {
         self.scroll_mode = detail.scroll_mode.or(self.scroll_mode);
         self.scroll_acceleration = detail.scroll_acceleration.or(self.scroll_acceleration);
         self.smart_reel = detail.smart_reel.or(self.smart_reel);
+        self.wheel = detail.scroll_wheel.as_ref().map(WheelEdit::read).or(self.wheel);
         self.sensor = detail.sensor.as_ref().map(SensorEdit::read).or(self.sensor);
         self.keyswitch = detail.keyswitch.clone().or(self.keyswitch.take());
         self.idle_minutes = detail.idle_time.map(|s| s as f32 / 60.0).or(self.idle_minutes);
@@ -314,6 +348,29 @@ mod tests {
         // With one distance for both, the two are where Synapse starts them.
         let one = SensorEdit::read(&json!({ "rotation": 0, "asymmetric": false, "lift_off": null, "landing": null, "distance": 2 }));
         assert_eq!((one.lift_off, one.landing, one.distance), (13, 12, 2));
+    }
+
+    #[test]
+    fn a_wheel_reads_its_levels_and_the_modes_its_button_goes_through() {
+        let wheel = WheelEdit::read(&json!({ "acceleration_level": 4, "smart_reel_level": 1, "cycled_modes": [0, 2] }));
+        assert_eq!((wheel.acceleration, wheel.smart_reel, wheel.cycled), (4, 1, [true, false, true]));
+        assert_eq!(wheel.modes(), vec![0, 2]);
+        // None at all, or only ones the wheel does not have: all three.
+        let fresh = WheelEdit::read(&json!({ "acceleration_level": 0, "smart_reel_level": 0, "cycled_modes": [7] }));
+        assert_eq!(fresh.modes(), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn wheel_settings_read_after_the_first_look_are_taken_when_they_arrive() {
+        let device = Device { serial: "M1".into(), kind: "mouse".into(), ..Default::default() };
+        let mut detail = Detail { caps: Some(json!({ "zones": {}, "scroll_mode": true, "scroll_wheel": { "levels": [0, 4] } })), ..Default::default() };
+        let snap = Snapshot { generation: 1, ..Default::default() };
+        let mut edit = DeviceEdit::default();
+        edit.refresh(&device, &detail, &snap);
+        assert_eq!(edit.wheel, None);
+        detail.scroll_wheel = Some(json!({ "acceleration_level": 2, "smart_reel_level": 3, "cycled_modes": [1] }));
+        edit.refresh(&device, &detail, &snap);
+        assert_eq!(edit.wheel.map(|w| (w.acceleration, w.smart_reel, w.modes())), Some((2, 3, vec![1])));
     }
 
     #[test]

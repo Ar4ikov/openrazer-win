@@ -63,6 +63,8 @@ DEVICE_METHODS = {
     'get_poll_rate', 'set_poll_rate', 'supported_poll_rates',
     'get_scroll_mode', 'set_scroll_mode', 'get_scroll_acceleration',
     'set_scroll_acceleration', 'get_scroll_smart_reel', 'set_scroll_smart_reel',
+    'get_scroll_wheel', 'set_scroll_acceleration_level', 'set_scroll_smart_reel_level',
+    'set_scroll_cycled_modes',
     'get_sensor', 'set_sensor_rotation', 'set_lift_off_distance', 'set_asymmetric_cutoff',
     'get_onboard_profiles', 'get_active_onboard_profile', 'set_active_onboard_profile',
     'get_buttons', 'get_button_binding', 'set_button_binding',

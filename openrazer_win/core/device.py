@@ -22,7 +22,7 @@ from ..devices.recipes import (
 )
 from ..protocol import buttons
 from ..protocol import macros as macros_protocol
-from ..protocol import sensor
+from ..protocol import scroll, sensor
 from ..protocol.report import RazerReport, RazerReportError, Status
 from .persistence import Persistence
 from .transport import Transport
@@ -163,6 +163,10 @@ SENSOR_PIDS = frozenset({
     0x00E2,  # Basilisk V4 Pro, on the cable
     0x00E3,  # Basilisk V4 Pro, on its receiver
 })
+
+#: Product ids whose wheel takes the strength of its acceleration and Smart-Reel
+#: and a choice of modes for its mode button, as Synapse sets them (issue #41).
+SCROLL_WHEEL_PIDS = SENSOR_PIDS
 
 #: Metadata block of an onboard profile: 250 bytes, read 75 at a time, with the
 #: profile's name as ASCII from 0x10 to 0x73.
@@ -803,6 +807,52 @@ class RazerDevice:
         self.run('write:scroll_smart_reel', str(value).encode('ascii'),
                  smart_reel=value)
 
+    # -- mouse: the wheel's finer settings ---------------------------------
+    def _wheel(self, command: tuple, value: int = 0, read: bool = False) -> int:
+        if self.info.pid not in SCROLL_WHEEL_PIDS:
+            raise NotSupported('{0} has no known wheel settings beyond its switches'.format(self.name))
+        with self._lock:
+            store = self._wheel_store()
+            reply = self._send_own(scroll.request(command, store, value, read=read))
+        return reply[1]
+
+    def _wheel_store(self) -> int:
+        """The profile the mouse keeps its wheel settings in: the active one,
+        as for acceleration and Smart-Reel themselves."""
+        try:
+            active = self._send_own(RazerReport(0x05, 0x84, 0x01))[0]
+        except DeviceError:
+            return scroll.DEFAULT_STORE
+        return active if 1 <= active <= 5 else scroll.DEFAULT_STORE
+
+    def get_scroll_wheel(self) -> dict:
+        """How strong acceleration and Smart-Reel are (0 low to 4 high) and the
+        modes the mode button goes through."""
+        return {
+            'acceleration_level': self._wheel(scroll.ACCELERATION_LEVEL, read=True),
+            'smart_reel_level': self._wheel(scroll.SMART_REEL_LEVEL, read=True),
+            'cycled_modes': scroll.modes(self._wheel(scroll.CYCLED_MODES, read=True)),
+        }
+
+    def set_scroll_acceleration_level(self, level: int) -> None:
+        self._wheel(scroll.ACCELERATION_LEVEL, scroll.level(level))
+
+    def set_scroll_smart_reel_level(self, level: int) -> None:
+        self._wheel(scroll.SMART_REEL_LEVEL, scroll.level(level))
+
+    def set_scroll_cycled_modes(self, modes) -> None:
+        """Which modes the button under the wheel switches between.  The wheel
+        leaves a mode taken out of them for the first one left, as Synapse has it."""
+        bits = scroll.mask(modes)
+        self._wheel(scroll.CYCLED_MODES, bits)
+        left = scroll.modes(bits)
+        try:
+            current = self.get_scroll_mode()
+        except (NotSupported, RecipeError, DeviceError):
+            return
+        if current not in left:
+            self.set_scroll_mode(left[0])
+
     # -- mouse: the sensor -------------------------------------------------
     def _sensor(self, command: int, args: bytes) -> bytes:
         if self.info.pid not in SENSOR_PIDS:
@@ -1260,6 +1310,8 @@ class RazerDevice:
             'scroll_acceleration': self._feature('read:scroll_acceleration',
                                                  'get_scroll_acceleration'),
             'scroll_smart_reel': self._feature('read:scroll_smart_reel', 'get_scroll_smart_reel'),
+            'scroll_wheel': ({'levels': list(scroll.LEVEL_RANGE)}
+                             if self.info.pid in SCROLL_WHEEL_PIDS else None),
             'sensor': self._sensor_ranges(),
             'custom_frame': self._feature('write:matrix_custom_frame', 'set_key_row'),
             'onboard_buttons': self.info.pid in ONBOARD_BUTTON_PIDS,

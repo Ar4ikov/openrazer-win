@@ -69,6 +69,9 @@ pub struct Detail {
     pub scroll_mode: Option<i64>,
     pub scroll_acceleration: Option<bool>,
     pub smart_reel: Option<bool>,
+    /// How strong acceleration and Smart Reel are and the modes the mode
+    /// button goes through, on a mouse that takes them (issue #41).
+    pub scroll_wheel: Option<Value>,
     /// The sensor's rotation and lift-off distances, on a mouse that has them.
     pub sensor: Option<Value>,
     pub idle_time: Option<i64>,
@@ -499,6 +502,11 @@ impl Worker {
         if caps["scroll_smart_reel"] == true {
             if let Ok(on) = self.with(|c| c.device(serial, "get_scroll_smart_reel", vec![], None)) {
                 self.update(serial, |d| d.smart_reel = on.as_bool());
+            }
+        }
+        if caps["scroll_wheel"].is_object() {
+            if let Ok(wheel) = self.with(|c| c.device(serial, "get_scroll_wheel", vec![], None)) {
+                self.update(serial, |d| d.scroll_wheel = Some(wheel));
             }
         }
         if caps["sensor"].is_object() {

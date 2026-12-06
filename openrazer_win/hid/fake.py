@@ -540,6 +540,11 @@ class FakeDeviceState:
         self.dpi_from_stages = False
         #: The wheel's mode on the newer command (class 0x02, 0x30 / 0xB0).
         self.scroll_mode = 0
+        #: The wheel's settings, by (class, command, store): acceleration and
+        #: Smart-Reel, on or off and how strong, and the modes the mode button
+        #: cycles through.
+        #: What was never written reads 0, as on a mouse fresh from the box.
+        self.wheel: dict = {}
         #: The sensor (class 0x0B): on, its lift mode and value, the two levels
         #: of an asymmetric cut-off as sent, and the rotation as sent.
         self.sensor_state = 0
@@ -861,6 +866,10 @@ class FakeRazerDevice:
             state.scroll_mode = args[1]
         elif (cls, cmd) == (0x02, 0xB0):
             response.set_argument(1, state.scroll_mode)
+        elif (cls, cmd) in ((0x02, 0x16), (0x02, 0x17), (0x02, 0x22), (0x02, 0x23), (0x15, 0x0B)):
+            state.wheel[(cls, cmd, args[0])] = args[1]
+        elif (cls, cmd) in ((0x02, 0x96), (0x02, 0x97), (0x02, 0xA2), (0x02, 0xA3), (0x15, 0x8B)):
+            response.set_argument(1, state.wheel.get((cls, cmd & 0x7F, args[0]), 0))
         elif (cls, cmd) == (0x0B, 0x03):  # sensor on or off
             state.sensor_state = args[2]
         elif (cls, cmd) == (0x0B, 0x83):

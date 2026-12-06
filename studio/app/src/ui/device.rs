@@ -96,6 +96,16 @@ fn scroll_mode_labels(modes: &[i64]) -> Vec<(i64, String)> {
         .collect()
 }
 
+/// How strong acceleration or Smart Reel is: five steps, as in Synapse.
+fn wheel_level(ui: &mut egui::Ui, label: &str, help: &str, level: &mut i64) -> bool {
+    let steps: Vec<(i64, String)> = (0..5).map(|step| (step, (step + 1).to_string())).collect();
+    let mut changed = false;
+    widgets::row(ui, label, help, |ui| {
+        changed = widgets::segmented(ui, &steps, level);
+    });
+    changed
+}
+
 /// The wheel: tactile or free spin, and the switches some mice add to it.
 fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut super::edit::DeviceEdit, send: &mut Vec<Command>) {
     let modes: Vec<i64> = caps["scroll_modes"].as_array().map(|m| m.iter().filter_map(serde_json::Value::as_i64).collect()).unwrap_or_else(|| vec![0, 1]);
@@ -119,11 +129,17 @@ fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit:
                 send.push(call("set_scroll_mode", json!(mode)));
             }
         });
+        let mut wheel = edit.wheel.filter(|_| caps["scroll_wheel"].is_object());
         if caps["scroll_acceleration"] == true {
             let mut on = edit.scroll_acceleration.unwrap_or(false);
             if widgets::toggle_row(ui, t("Scroll acceleration"), t("The faster you turn the wheel, the further the page moves."), &mut on) {
                 edit.scroll_acceleration = Some(on);
                 send.push(call("set_scroll_acceleration", json!(on)));
+            }
+            if let Some(wheel) = wheel.as_mut().filter(|_| on) {
+                if wheel_level(ui, t("Acceleration strength"), t("1 adds the least, 5 the most."), &mut wheel.acceleration) {
+                    send.push(call("set_scroll_acceleration_level", json!(wheel.acceleration)));
+                }
             }
         }
         if caps["scroll_smart_reel"] == true {
@@ -132,6 +148,33 @@ fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit:
                 edit.smart_reel = Some(on);
                 send.push(call("set_scroll_smart_reel", json!(on)));
             }
+            if let Some(wheel) = wheel.as_mut().filter(|_| on) {
+                if wheel_level(ui, t("Smart Reel sensitivity"), t("1 is the least sensitive, 5 the most."), &mut wheel.smart_reel) {
+                    send.push(call("set_scroll_smart_reel_level", json!(wheel.smart_reel)));
+                }
+            }
+        }
+        if let Some(wheel) = wheel.as_mut().filter(|_| labels.len() > 1) {
+            widgets::divider(ui);
+            widgets::row(ui, t("Mode button"), t("The button under the wheel switches between the modes turned on here."), |_| {});
+            for (mode, label) in &labels {
+                let Some(slot) = usize::try_from(*mode).ok().filter(|&i| i < wheel.cycled.len()) else { continue };
+                let mut on = wheel.cycled[slot];
+                // One is always left for the button to switch to.
+                let last = on && wheel.modes().len() == 1;
+                let changed = ui.add_enabled_ui(!last, |ui| widgets::toggle_row(ui, label, "", &mut on)).inner;
+                if changed {
+                    wheel.cycled[slot] = on;
+                    send.push(call("set_scroll_cycled_modes", json!(wheel.modes())));
+                    // The mouse leaves a mode taken out for the first one kept.
+                    if !on && edit.scroll_mode == Some(*mode) {
+                        edit.scroll_mode = wheel.modes().first().copied();
+                    }
+                }
+            }
+        }
+        if wheel != edit.wheel.filter(|_| caps["scroll_wheel"].is_object()) {
+            edit.wheel = wheel;
         }
     });
 }
