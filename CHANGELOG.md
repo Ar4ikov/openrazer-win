@@ -6,6 +6,36 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-06
+
+### Added
+
+- **The Basilisk V4 Pro's wheel has the rest of its Synapse settings.** With
+  scroll acceleration on, *Performance → Scroll wheel* sets how strong it is,
+  1 to 5; with Smart Reel on, how readily a flick sends the wheel into free
+  spin. Below them, the modes the button under the wheel goes through can be
+  turned off, all but one. A mode turned off while the wheel is in it gives
+  way to the first one left, as in Synapse
+  ([#41](https://github.com/Ar4ikov/openrazer-win/issues/41)). The bytes are
+  Synapse's own, from a capture of its traffic to this mouse.
+- **Every part of a device can take the same lighting at once.** On a device
+  with more than one part, *Apply to every part* on the *Lighting* page gives
+  all of them the effect and colours of the part shown, so *Off* turns the
+  whole device dark.
+
+### Fixed
+
+- **The twelve buttons on the side of a Naga, Naga 2012 or Naga 2014 are a
+  part of their own.** Studio called their light the whole mouse and drew it
+  over the body, so turning it off left the logo and the wheel lit. They are
+  *Side buttons* now, drawn where they are
+  ([#43](https://github.com/Ar4ikov/openrazer-win/issues/43)).
+- **A Naga's *Buttons* tab says why its side buttons are not there.** They
+  type 1, 2, 3 and on, like the keys above the letters, and Windows does not
+  say which device a key came from, so they cannot be given other jobs
+  without the keyboard's number keys getting them too
+  ([#42](https://github.com/Ar4ikov/openrazer-win/issues/42)).
+
 ## [1.7.2] - 2026-12-05
 
 ### Fixed
