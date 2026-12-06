@@ -640,6 +640,7 @@ pub const RU: &[(&str, &str)] = &[
     ("The same effect and colours on every part of this device that offers it.", "Тот же эффект и цвета на всех частях этого устройства, где он есть."),
     ("Apply to every part", "На все части"),
     ("Side buttons", "Боковые кнопки"),
+    ("The buttons on its side type 1, 2, 3 and on, like the keys above the letters, and Windows does not say which device a key came from either: they cannot be given other jobs here without the keyboard's keys getting them too.", "Кнопки на её боку печатают 1, 2, 3 и дальше, как клавиши над буквами, а с какого устройства пришла клавиша, Windows тоже не сообщает. Поэтому другое действие им здесь не назначить: его получили бы и клавиши клавиатуры."),
     ("The same effect and colours wherever it is offered.", "Тот же эффект и цвета везде, где он есть."),
     ("This effect picks its own colours.", "Этот эффект выбирает цвета сам."),
     ("Colour {}", "Цвет {}"),

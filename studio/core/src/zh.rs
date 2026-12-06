@@ -622,6 +622,7 @@ pub const ZH: &[(&str, &str)] = &[
     ("The same effect and colours on every part of this device that offers it.", "在此设备支持的所有部件上使用相同的灯效和颜色。"),
     ("Apply to every part", "应用到所有部件"),
     ("Side buttons", "侧键"),
+    ("The buttons on its side type 1, 2, 3 and on, like the keys above the letters, and Windows does not say which device a key came from either: they cannot be given other jobs here without the keyboard's keys getting them too.", "它侧面的按键会输入 1、2、3 等，与字母上方的数字键相同，而 Windows 同样无法辨别按键来自哪个设备：在这里给它们改功能，键盘上的对应按键也会一起改变。"),
     ("The same effect and colours wherever it is offered.", "在支持的地方使用相同的灯效和颜色。"),
     ("This effect picks its own colours.", "此灯效会自行选取颜色。"),
     ("Colour {}", "颜色 {}"),
