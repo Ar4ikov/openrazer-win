@@ -1029,7 +1029,7 @@ fn about(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                 widgets::section_title(ui, t("Lighting zones"));
                 for (zone, info) in zones {
                     let count = info["effects"].as_array().map_or(0, Vec::len);
-                    widgets::fact(ui, super::effects::zone_label(zone, &device.kind), &tf("{} effects", &[&count]));
+                    widgets::fact(ui, super::effects::part_label(zone, device), &tf("{} effects", &[&count]));
                 }
             }
         });

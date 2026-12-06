@@ -97,6 +97,15 @@ pub fn wave_byte(percent: f64) -> i64 {
     255f64.powf(1.0 - percent.clamp(0.0, 100.0) / 100.0).round().clamp(1.0, 255.0) as i64
 }
 
+/// What a part of `device` is called: on a Naga with a side keypad, its
+/// `backlight` is only that keypad.
+pub fn part_label(zone: &str, device: &crate::worker::Device) -> &'static str {
+    if zone == "backlight" && crate::art::side_keypad(device.pid as u64) {
+        return t("Side buttons");
+    }
+    zone_label(zone, &device.kind)
+}
+
 pub fn zone_label(zone: &str, kind: &str) -> &'static str {
     match (zone, kind) {
         ("backlight", "headset") => t("Both ears"),

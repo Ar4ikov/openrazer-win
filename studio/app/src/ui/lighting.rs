@@ -11,7 +11,7 @@
 use super::app::{scroll, stage_frame, App};
 use super::canvas::{self, View};
 use super::edit::{light_up, order_zones};
-use super::effects::{self, colour_count, effects_for, speeds, zone_label};
+use super::effects::{self, colour_count, effects_for, part_label, speeds};
 use crate::art::{Art, Region, Shape};
 use crate::preview::{self, Kind, Layer};
 use crate::worker::{Command, Device, Snapshot, Then};
@@ -215,6 +215,7 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
     let animated = app.edits.entry(serial.clone()).or_default().zones.values().any(|z| preview::hardware_animated(&z.effect)) || software.is_some();
 
     let mut sync: Option<super::edit::ZoneEdit> = None;
+    let mut whole: Option<super::edit::ZoneEdit> = None;
     let mut commands: Vec<Command> = Vec::new();
     let mut debounced: Vec<(String, Command, u64)> = Vec::new();
 
@@ -248,13 +249,13 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
                 if zones.len() > 1 {
                     ui.add_space(4.0);
                     widgets::row(ui, t("Part"), t("Click a part of the device, or choose it here."), |ui| {
-                        let options: Vec<(String, String)> = zones.iter().map(|z| (z.clone(), zone_label(z, &device.kind).to_string())).collect();
+                        let options: Vec<(String, String)> = zones.iter().map(|z| (z.clone(), part_label(z, device).to_string())).collect();
                         let widest = options.iter().map(|(_, l)| widgets::galley(ui, l, theme::body(13.5), TEXT, 0.0).size().x).fold(0.0_f32, f32::max);
                         if (widest + 28.0).max(52.0) * options.len() as f32 + 4.0 <= ui.available_width() {
                             widgets::segmented(ui, &options, &mut zone);
                         } else {
                             let mut chosen = None;
-                            widgets::select(ui, ("zone", &serial), zone_label(&zone, &device.kind), ui.available_width().min(240.0), |ui| {
+                            widgets::select(ui, ("zone", &serial), part_label(&zone, device), ui.available_width().min(240.0), |ui| {
                                 for (value, label) in &options {
                                     if widgets::option(ui, *value == zone, label).clicked() {
                                         chosen = Some(value.clone());
@@ -275,7 +276,7 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
             let offered = effects_for(caps, &zone);
             let current = edit.zones.entry(zone.clone()).or_default();
             let running_here = zone == "backlight" && software.is_some();
-            widgets::panel(ui, &tf("Effect · {}", &[&zone_label(&zone, &device.kind)]), |ui| {
+            widgets::panel(ui, &tf("Effect · {}", &[&part_label(&zone, device)]), |ui| {
                 if running_here {
                     widgets::help(ui, &tf("Showing now: {}, drawn by the daemon.", &[&effects::label(software.as_deref().unwrap_or(""))]));
                 }
@@ -360,6 +361,15 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
                     ui.label(widgets::faint(t("Not used by this effect")));
                 }
             });
+            if zones.len() > 1 {
+                widgets::divider(ui);
+                // On a Naga, Off on its side buttons left the logo and the wheel lit (issue #43).
+                widgets::row(ui, t("Every part"), t("The same effect and colours on every part of this device that offers it."), |ui| {
+                    if ui.add(Button::secondary(t("Apply to every part")).icon(icon::SYNC)).clicked() {
+                        whole = Some(current.clone());
+                    }
+                });
+            }
             widgets::divider(ui);
             widgets::row(ui, t("Every device"), t("The same effect and colours wherever it is offered."), |ui| {
                 if ui.add(Button::secondary(t("Apply to all devices")).icon(icon::SYNC)).clicked() {
@@ -412,6 +422,10 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
     if let Some(look) = sync {
         sync_all(app, snap, &look);
     }
+    if let Some(look) = whole {
+        let count = give_look(app, &serial, caps, software.is_some(), &look);
+        app.toast(tf("Applied to {} zone(s)", &[&count]), false);
+    }
 
     if animated {
         ui.ctx().request_repaint_after(Duration::from_millis(33));
@@ -445,29 +459,37 @@ fn sync_all(app: &mut App, snap: &Snapshot, look: &super::edit::ZoneEdit) {
     for device in &snap.devices {
         let Some(caps) = snap.details.get(&device.serial).and_then(|d| d.caps.clone()) else { continue };
         let running = snap.software.contains_key(&device.serial);
-        let zones: Vec<String> = caps["zones"].as_object().map(|z| z.keys().cloned().collect()).unwrap_or_default();
-        for zone in zones {
-            if !effects_for(&caps, &zone).contains(&look.effect) {
-                continue;
-            }
-            // A wave's speed goes only where the wave takes one.
-            let mut look = look.clone();
-            look.wave_speed = (caps["zones"][&zone]["wave_speed"] == true).then(|| look.wave_speed.unwrap_or(effects::WAVE_SPEED_DEFAULT));
-            let edit = app.edits.entry(device.serial.clone()).or_default();
-            let target = edit.zones.entry(zone.clone()).or_default();
-            target.effect = look.effect.clone();
-            target.colours = look.colours;
-            target.speed = look.speed;
-            target.direction = look.direction;
-            target.wave_speed = look.wave_speed;
-            edit.touch();
-            for command in effects::apply_commands(&device.serial, &zone, &look, running) {
-                app.send(command);
-            }
-            count += 1;
-        }
+        count += give_look(app, &device.serial, &caps, running, look);
     }
     app.toast(tf("Applied to {} zone(s)", &[&count]), false);
+}
+
+/// Give every zone of the device `serial` that offers it the effect and
+/// colours of `look`.  Returns how many zones took it.
+fn give_look(app: &mut App, serial: &str, caps: &Value, running: bool, look: &super::edit::ZoneEdit) -> usize {
+    let zones: Vec<String> = caps["zones"].as_object().map(|z| z.keys().cloned().collect()).unwrap_or_default();
+    let mut count = 0;
+    for zone in zones {
+        if !effects_for(caps, &zone).contains(&look.effect) {
+            continue;
+        }
+        // A wave's speed goes only where the wave takes one.
+        let mut look = look.clone();
+        look.wave_speed = (caps["zones"][&zone]["wave_speed"] == true).then(|| look.wave_speed.unwrap_or(effects::WAVE_SPEED_DEFAULT));
+        let edit = app.edits.entry(serial.to_string()).or_default();
+        let target = edit.zones.entry(zone.clone()).or_default();
+        target.effect = look.effect.clone();
+        target.colours = look.colours;
+        target.speed = look.speed;
+        target.direction = look.direction;
+        target.wave_speed = look.wave_speed;
+        edit.touch();
+        for command in effects::apply_commands(serial, &zone, &look, running) {
+            app.send(command);
+        }
+        count += 1;
+    }
+    count
 }
 
 // -- studio ---------------------------------------------------------------------------------

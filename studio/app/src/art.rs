@@ -126,6 +126,8 @@ struct Leds {
     mirrored: bool,
     /// A mouse whose underglow is one band across the back, not round the body.
     rear: bool,
+    /// A Naga whose `backlight` is the keypad on its side, not the whole mouse.
+    keypad: bool,
 }
 
 /// Mice whose matrix is the other way round from the drawing's guess.
@@ -141,6 +143,15 @@ const MIRRORED_MICE: [u64; 3] = [
 /// Basilisk V4 Pro, from its owner's photo (issue #31).
 const REAR_GLOW_MICE: [u64; 2] = [0x00E2, 0x00E3];
 
+/// Nagas whose `backlight` lights only the twelve buttons on their side: the
+/// logo and the wheel are zones of their own (issue #43).
+const KEYPAD_MICE: [u64; 3] = [0x0015, 0x002E, 0x0040];
+
+/// Whether the mouse with product id `pid` has its side keypad as a zone.
+pub fn side_keypad(pid: u64) -> bool {
+    KEYPAD_MICE.contains(&pid)
+}
+
 /// How far down the drawing a back band starts, as a share of its height.
 const REAR_BAND: f32 = 0.82;
 
@@ -155,7 +166,8 @@ impl Leds {
         let board = caps["pid"].as_u64().and_then(layout::board);
         let mirrored = caps["pid"].as_u64().is_some_and(|pid| MIRRORED_MICE.contains(&pid));
         let rear = caps["pid"].as_u64().is_some_and(|pid| REAR_GLOW_MICE.contains(&pid));
-        Leds { rows, columns, zones, macro_keys: caps["dedicated_macro_keys"] == true, board, mirrored, rear }
+        let keypad = caps["pid"].as_u64().is_some_and(side_keypad);
+        Leds { rows, columns, zones, macro_keys: caps["dedicated_macro_keys"] == true, board, mirrored, rear, keypad }
     }
     fn cells(&self) -> usize {
         self.rows * self.columns
@@ -836,6 +848,12 @@ fn mouse_shapes(trace: &Trace, leds: &Leds) -> Vec<Shape> {
             "scroll" => Shape { region: Region::Zone("scroll"), geom: scroll_geom.clone(), label: "Scroll wheel".into() },
             "logo" => Shape { region: Region::Zone("logo"), geom: logo_geom.clone(), label: "Logo".into() },
             "left" | "right" => Shape { region: Region::Zone(zone), geom: Geom::Strip(side_run(trace, *zone == "left"), w * 0.025), label: zone.to_string() },
+            "backlight" if leds.keypad => {
+                // Its upper middle on the left, where the twelve buttons are.
+                let cx = centre_x(trace);
+                let run = contour_run(trace, |x, y| x < cx && y > top + 0.3 * h && y < top + 0.62 * h);
+                Shape { region: Region::Zone("backlight"), geom: Geom::Strip(thin(&run, 24), w * 0.07), label: "Side buttons".into() }
+            }
             "backlight" if leds.rear => Shape { region: Region::Zone("backlight"), geom: Geom::Strip(glow_run.clone(), w * 0.03), label: "Backlight".into() },
             "backlight" => Shape { region: Region::Zone("backlight"), geom: Geom::Body, label: "Backlight".into() },
             other => Shape { region: Region::Zone(other), geom: Geom::Dot(pos2(centre_x(trace), trace.bbox[3] as f32 - w * 0.12), w * 0.06), label: other.into() },
@@ -1244,6 +1262,21 @@ mod tests {
             let distinct: std::collections::HashSet<_> = art.shapes.iter().filter(|s| matches!(s.region, Region::Cell(..))).map(|s| s.region).collect();
             assert_eq!(cells, distinct.len(), "each LED drawn once");
         }
+    }
+
+    #[test]
+    fn a_naga_s_side_keypad_is_a_part_of_its_own() {
+        // Issue #43: its backlight is the twelve buttons, not the whole mouse.
+        let mut caps = caps("mouse", None, &["backlight", "logo", "scroll"]);
+        caps["pid"] = json!(0x0040);
+        let art = Art::build("mouse", &caps, None);
+        let keypad = art.shapes.iter().find(|s| s.region == Region::Zone("backlight")).unwrap();
+        assert_eq!(keypad.label, "Side buttons");
+        assert!(matches!(&keypad.geom, Geom::Strip(points, _) if !points.is_empty()), "on its side, not the whole body");
+        caps["pid"] = json!(0x0099);
+        let art = Art::build("mouse", &caps, None);
+        let body = art.shapes.iter().find(|s| s.region == Region::Zone("backlight")).unwrap();
+        assert!(matches!(body.geom, Geom::Body), "other mice are as they were");
     }
 
     #[test]
