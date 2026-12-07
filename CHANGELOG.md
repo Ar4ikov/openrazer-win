@@ -6,6 +6,8 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-12-07
+
 ### Fixed
 
 - **OpenRGB is no longer listed as planned on the *Integrations* page.** It
