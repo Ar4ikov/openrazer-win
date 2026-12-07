@@ -1,0 +1,67 @@
+# Who must approve a pull request before it can be merged.
+#
+# The repository ruleset requires a code owner's review. The last matching line wins, so:
+# - everything defaults to the first line, where developers can be added next to the owner;
+# - the paths below it are security-sensitive and need the owner alone.
+# tools/pr_risk_scan.py keeps the same list (SENSITIVE) and a test checks the two agree.
+# A change to this file is itself owner-reviewed.
+
+# Default: the owner. Add developers here, e.g. `* @Ar4ikov @their-login`.
+*                                   @Ar4ikov
+
+# CI, templates, this file
+/.github/                           @Ar4ikov
+/.gitattributes                     @Ar4ikov
+/.gitignore                         @Ar4ikov
+
+# Instructions and hooks that run in agents and editors on the reviewer's machine
+/AGENTS.md                          @Ar4ikov
+/CLAUDE.md                          @Ar4ikov
+/.claude/                           @Ar4ikov
+/.agents/                           @Ar4ikov
+/.codex/                            @Ar4ikov
+/.cursor/                           @Ar4ikov
+/.vscode/                           @Ar4ikov
+/.mcp.json                          @Ar4ikov
+/.devcontainer/                     @Ar4ikov
+**/AGENTS.md                        @Ar4ikov
+**/CLAUDE.md                        @Ar4ikov
+
+# Policy
+/SECURITY.md                        @Ar4ikov
+/MAINTAINING.md                     @Ar4ikov
+
+# Build, dependencies, toolchain
+/pyproject.toml                     @Ar4ikov
+/packaging/                         @Ar4ikov
+**/build.rs                         @Ar4ikov
+**/Cargo.toml                       @Ar4ikov
+**/Cargo.lock                       @Ar4ikov
+**/rust-toolchain.toml              @Ar4ikov
+**/.cargo/                          @Ar4ikov
+/tests/conftest.py                  @Ar4ikov
+**/conftest.py                      @Ar4ikov
+/tools/                             @Ar4ikov
+/studio/tools/                      @Ar4ikov
+
+# Shipped code that downloads, installs, elevates, hooks input or listens
+/studio/setup/                      @Ar4ikov
+/studio/chroma/                     @Ar4ikov
+/studio/app/src/updates.rs          @Ar4ikov
+/studio/app/src/pysetup.rs          @Ar4ikov
+/gui/src/setup.rs                   @Ar4ikov
+/studio/app/src/images.rs           @Ar4ikov
+/gui/src/images.rs                  @Ar4ikov
+/openrazer_win/usbfilter.py         @Ar4ikov
+/openrazer_win/elevate.py           @Ar4ikov
+/openrazer_win/keys/                @Ar4ikov
+/openrazer_win/effects/keyboard_hook.py @Ar4ikov
+/openrazer_win/daemon/server.py     @Ar4ikov
+/openrazer_win/daemon/main.py       @Ar4ikov
+/openrazer_win/daemon/autostart.py  @Ar4ikov
+/openrazer_win/chroma/rest.py       @Ar4ikov
+/openrazer_win/openrgb/server.py    @Ar4ikov
+
+# Generated data: must equal the generators' output (CI checks), still worth the owner's eye
+/openrazer_win/devices/data/        @Ar4ikov
+/docs/devices.json                  @Ar4ikov
