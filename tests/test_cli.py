@@ -143,6 +143,41 @@ def test_dpi_round_trip(demo_daemon, capsys):
     assert '2000' in capsys.readouterr().out
 
 
+def test_dpi_stages_are_shown_with_the_one_in_use(demo_daemon, capsys):
+    assert main(['dpi-stages', '400', '800x1200', '1600', '--active', '2',
+                 '--device', 'viper']) == 0
+    capsys.readouterr()
+    assert main(['dpi-stages', '--device', 'viper']) == 0
+    assert capsys.readouterr().out.strip().endswith('stage 2 of 3: 400, [800x1200], 1600')
+
+
+def test_dpi_stages_go_round_with_next_and_previous(demo_daemon, capsys):
+    assert main(['dpi-stages', '400', '800', '1600', '--active', '3', '--device', 'viper']) == 0
+    assert main(['dpi-stages', '--next', '--device', 'viper']) == 0
+    assert main(['dpi-stages', '--next', '--device', 'viper']) == 0
+    assert main(['dpi-stages', '--previous', '--device', 'viper']) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert [line.split(': ')[1] for line in lines] == [
+        'stage 3 of 3', 'stage 1 of 3', 'stage 2 of 3', 'stage 1 of 3']
+    assert main(['dpi-stages', '--json', '--device', 'viper']) == 0
+    assert '"active": 1' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('argv, message', [
+    (['dpi-stages', '--active', '7'], 'no stage 7'),
+    (['dpi-stages', '1', '2', '3', '4', '5', '6'], '1 to 5'),
+    (['dpi-stages', '800y'], 'cannot read'),
+])
+def test_dpi_stages_that_cannot_be_are_refused(demo_daemon, capsys, argv, message):
+    assert main(argv + ['--device', 'viper']) == 2
+    assert message in capsys.readouterr().err
+
+
+def test_dpi_stages_need_a_mouse_that_has_them(demo_daemon, capsys):
+    assert main(['dpi-stages', '--device', 'huntsman']) == 2
+    assert 'no connected mouse has DPI stages' in capsys.readouterr().err
+
+
 def test_keyswitch_round_trip_and_info(demo_daemon, capsys):
     assert main(['keyswitch', '--device', 'huntsman']) == 0
     assert 'typing' in capsys.readouterr().out

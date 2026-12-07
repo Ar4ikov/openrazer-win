@@ -114,6 +114,7 @@ openrazer-win profile load night    # put it back
 
 openrazer-win brightness 60
 openrazer-win dpi 1800
+openrazer-win dpi-stages 400 800 1600   # the stages its button goes through; --next for a hotkey
 openrazer-win poll-rate 1000
 openrazer-win keyswitch gaming      # Huntsman V2: no debounce; `typing` puts the delay back
 openrazer-win snaptap on            # of two opposing keys, the last pressed wins; see below

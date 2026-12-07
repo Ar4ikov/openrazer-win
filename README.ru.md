@@ -117,6 +117,7 @@ openrazer-win profile load night    # вернуть его
 
 openrazer-win brightness 60
 openrazer-win dpi 1800
+openrazer-win dpi-stages 400 800 1600   # ступени, которые перебирает кнопка; --next для горячей клавиши
 openrazer-win poll-rate 1000
 openrazer-win keyswitch gaming      # Huntsman V2: без антидребезга; `typing` возвращает задержку
 openrazer-win snaptap on            # из двух противоположных клавиш побеждает нажатая последней; см. ниже

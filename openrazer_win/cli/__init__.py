@@ -99,6 +99,19 @@ Examples:
   openrazer-win profile load night     put it back and make it active
   openrazer-win profile delete night"""
 
+DPI_STAGES_HELP = """\
+The stages are the DPI values the button on the mouse goes through; the one in
+use is shown in brackets.  Setting them sends all of them, and which is in use,
+to the mouse, which keeps them.
+
+Examples:
+  openrazer-win dpi-stages                      show them
+  openrazer-win dpi-stages 400 800 1600 3200    four stages, keeping the one in use
+  openrazer-win dpi-stages 800x400 1600         X and Y apart for the first
+  openrazer-win dpi-stages --active 2           use the second stage
+  openrazer-win dpi-stages --next               the next stage, from the last back to the first
+  openrazer-win dpi-stages --previous"""
+
 HEADSET_HELP = """\
 For headsets that keep their sound settings themselves: the BlackShark V2
 HyperSpeed, the BlackShark V3 X HyperSpeed and the Barracuda X.  They do not
@@ -671,6 +684,66 @@ def cmd_dpi(args) -> int:
             device.dpi = (args.x, args.y if args.y is not None else args.x)
             if not args.quiet:
                 print('{0}: dpi {1}'.format(device.name, device.dpi))
+    return 0
+
+
+#: How many DPI stages a mouse takes, as in upstream and Studio.
+MAX_DPI_STAGES = 5
+
+
+def parse_stage(text: str) -> tuple:
+    """A DPI stage as typed: ``800``, or ``800x1200`` for X and Y apart."""
+    x, separator, y = text.strip().lower().partition('x')
+    try:
+        return int(x), int(y) if separator else int(x)
+    except ValueError as error:
+        raise CliError('cannot read DPI stage {0!r}; try 800 or 800x1200'.format(text)) from error
+
+
+def _show_stage(stage) -> str:
+    return str(stage[0]) if stage[0] == stage[1] else '{0}x{1}'.format(*stage)
+
+
+def cmd_dpi_stages(args) -> int:
+    """The DPI stages the button on a mouse goes through, and which is in use
+    (issue #46): switching stage from a script or a hotkey program."""
+    with open_manager(args) as manager:
+        found = []
+        for device in pick_devices(manager, args.device):
+            if not device.has('dpi_stages'):
+                continue
+            active, stages = device.dpi_stages
+            if args.stages or args.active is not None or args.next or args.previous:
+                wanted = [parse_stage(text) for text in args.stages] or list(stages)
+                if not 1 <= len(wanted) <= MAX_DPI_STAGES:
+                    raise CliError('a mouse takes 1 to {0} DPI stages, not {1}'.format(
+                        MAX_DPI_STAGES, len(wanted)))
+                if args.active is not None:
+                    active = args.active
+                elif args.next:
+                    active = active % len(wanted) + 1
+                elif args.previous:
+                    active = (active - 2) % len(wanted) + 1
+                else:
+                    active = min(max(active, 1), len(wanted))
+                if not 1 <= active <= len(wanted):
+                    raise CliError('there is no stage {0}: {1} has {2}'.format(
+                        active, device.name, len(wanted)))
+                device.set_dpi_stages(active, wanted)
+                active, stages = device.dpi_stages
+            found.append({'device': device.name, 'serial': device.serial,
+                          'active': active, 'stages': [list(stage) for stage in stages]})
+        if not found:
+            raise CliError('no connected mouse has DPI stages')
+    if args.json:
+        print(json.dumps(found, indent=2))
+    elif not args.quiet or not (args.stages or args.active is not None or args.next
+                                or args.previous):
+        for entry in found:
+            shown = ['[{0}]'.format(_show_stage(stage)) if i + 1 == entry['active']
+                     else _show_stage(stage) for i, stage in enumerate(entry['stages'])]
+            print('{0}: stage {1} of {2}: {3}'.format(
+                entry['device'], entry['active'], len(entry['stages']), ', '.join(shown)))
     return 0
 
 
@@ -1635,6 +1708,20 @@ def build_parser() -> argparse.ArgumentParser:
     dpi.add_argument('x', nargs='?', type=int)
     dpi.add_argument('y', nargs='?', type=int)
     dpi.add_argument('--device', '-d')
+
+    stages = add('dpi-stages', cmd_dpi_stages,
+                 'show or set the DPI stages a mouse switches between, and which is in use',
+                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=DPI_STAGES_HELP)
+    stages.add_argument('stages', nargs='*', metavar='DPI',
+                        help='the stages in order: 800, or 800x1200 for X and Y apart')
+    which = stages.add_mutually_exclusive_group()
+    which.add_argument('--active', '-a', type=int, metavar='N',
+                       help='use stage N, counted from 1')
+    which.add_argument('--next', action='store_true', help='use the stage after this one')
+    which.add_argument('--previous', action='store_true',
+                       help='use the stage before this one')
+    stages.add_argument('--device', '-d')
+    stages.add_argument('--json', action='store_true')
 
     poll = add('poll-rate', cmd_poll_rate, 'get or set the polling rate in Hz')
     poll.add_argument('rate', nargs='?', type=int)

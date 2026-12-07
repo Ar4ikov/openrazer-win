@@ -113,6 +113,7 @@ openrazer-win profile load night    # 把它恢复回来
 
 openrazer-win brightness 60
 openrazer-win dpi 1800
+openrazer-win dpi-stages 400 800 1600   # DPI 按键循环的档位；--next 可绑定到热键
 openrazer-win poll-rate 1000
 openrazer-win keyswitch gaming      # Huntsman V2：不去抖；`typing` 会恢复延迟
 openrazer-win snaptap on            # 两个对向按键中，后按下的那个生效；见下文
