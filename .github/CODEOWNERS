@@ -6,8 +6,8 @@
 # tools/pr_risk_scan.py keeps the same list (SENSITIVE) and a test checks the two agree.
 # A change to this file is itself owner-reviewed.
 
-# Default: the owner. Add developers here, e.g. `* @Ar4ikov @their-login`.
-*                                   @Ar4ikov
+# Default: the owner or a developer.
+*                                   @Ar4ikov @VoyagerVPN
 
 # CI, templates, this file
 /.github/                           @Ar4ikov
