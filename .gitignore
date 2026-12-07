@@ -26,3 +26,6 @@ htmlcov/
 # Local scratch
 _upstream_openrazer/
 *.local.json
+
+# Claude Code worktrees
+.claude/worktrees/
