@@ -119,6 +119,12 @@ def _snaptap_applies(device) -> bool:
     return device.capabilities().get('type') in ('keyboard', 'keypad')
 
 
+def _bindings_apply(device) -> bool:
+    """Whether `device`'s profiles carry what its keys and buttons are bound
+    to (issue #44): the devices whose keys or side buttons can be bound."""
+    return device.capabilities().get('type') in ('keyboard', 'keypad', 'mouse')
+
+
 def _safe(device: RazerDevice, attribute: str) -> Any:
     try:
         return getattr(device, attribute)
@@ -660,6 +666,7 @@ class DaemonService:
             raise RpcError(INVALID_PARAMS, str(error)) from error
         if self.keys is not None:
             self.keys.refresh_buttons()
+        self._keep_in_profile(device)
         return saved
 
     def rpc_macro_delete(self, serial: str, key: str) -> dict:
@@ -667,6 +674,7 @@ class DaemonService:
         deleted = self.macros.delete(device.serial, str(key))
         if self.keys is not None:
             self.keys.refresh_buttons()
+        self._keep_in_profile(device)
         return {'deleted': deleted}
 
     def rpc_macro_record_start(self, serial: str, key: str) -> dict:
@@ -680,7 +688,13 @@ class DaemonService:
     def rpc_macro_record_stop(self) -> Optional[dict]:
         if self.keys is None:
             return None
-        return self.keys.stop_recording()
+        saved = self.keys.stop_recording()
+        # Into the profile of whichever device it was recorded on; the others'
+        # are left as they are, having nothing new.
+        for device in self.manager.devices:
+            if _bindings_apply(device):
+                self._keep_in_profile(device)
+        return saved
 
     def rpc_macro_play(self, serial: str, key: str) -> dict:
         device = self._device(serial)
@@ -701,6 +715,9 @@ class DaemonService:
             # A new profile never turns Snap Tap on, and has the pairs a first start has.
             settings = {'enabled': False, 'pairs': DEFAULT_PAIRS} if new else self.snaptap.status()
             state['snaptap'] = {'enabled': settings['enabled'], 'pairs': settings['pairs']}
+        if _bindings_apply(device):
+            # A new profile has every key and button as it comes.
+            state['bindings'] = {} if new else self.macros.bindings(device.serial)
         return state
 
     def _keep_in_profile(self, device) -> None:
@@ -730,6 +747,21 @@ class DaemonService:
             logger.warning('the Snap Tap in profile %r was not applied: %s',
                            profile.get('name'), error)
 
+    def _apply_bindings(self, device, profile: dict) -> None:
+        from ..keys import MacroError
+        stored = profile.get('bindings')
+        # A profile saved before profiles had them leaves the keys as they are.
+        if stored is None or not _bindings_apply(device):
+            return
+        try:
+            self.macros.replace(device.serial, stored)
+        except MacroError as error:
+            logger.warning('the bindings in profile %r were not applied: %s',
+                           profile.get('name'), error)
+            return
+        if self.keys is not None:
+            self.keys.refresh_buttons()
+
     def rpc_profile_list(self, serial: str) -> list:
         return self.profiles.summaries(self._device(serial).serial)
 
@@ -757,6 +789,7 @@ class DaemonService:
                     else:
                         self.effects.stop_for(device)
                 self._apply_snaptap(device, profile)
+                self._apply_bindings(device, profile)
             except NotSupported as error:
                 raise RpcError(NOT_SUPPORTED, str(error)) from error
             except (DeviceError, RecipeError) as error:

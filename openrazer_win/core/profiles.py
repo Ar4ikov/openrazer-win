@@ -227,6 +227,8 @@ def _entry(name: str, state: dict) -> dict:
     held = {'device': state.get('device') or {}, 'zones': state.get('zones') or {}}
     if state.get('snaptap') is not None:
         held['snaptap'] = state['snaptap']
+    if state.get('bindings') is not None:
+        held['bindings'] = state['bindings']
     # Through JSON: a copy that shares nothing with live state, in the shape it
     # will have once read back from the file.
     return {'name': name, 'saved': datetime.now().replace(microsecond=0).isoformat(),

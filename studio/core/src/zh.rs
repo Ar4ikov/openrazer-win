@@ -711,7 +711,7 @@ pub const ZH: &[(&str, &str)] = &[
     ("Snap Tap changes your key presses in software. Some games forbid this: Counter-Strike 2 may kick you from official matches, and tournaments or other platforms may go further. Turn it off in those games. It does nothing in games running as administrator, and it may not work in every game.", "Snap Tap 会在软件层面改变按键输入。部分游戏禁止此功能：Counter-Strike 2 可能将你踢出官方比赛，锦标赛或其他平台的规定可能更严。在这些游戏中请关闭它。它对以管理员身份运行的游戏无效，也可能无法在所有游戏中生效。"),
     ("I understand, turn it on", "我已了解，开启"),
     ("New profile", "新建配置文件"),
-    ("A device's first profile keeps what it has now; later ones start from the default settings, with Snap Tap off. Changes to the active profile are kept as you make them. Up to ten per device.", "设备的第一个配置文件保留当前设置；之后创建的从默认设置开始，且 Snap Tap 关闭。对当前配置文件的更改会即时保存。每台设备最多十个。"),
+    ("A device's first profile keeps what it has now; later ones start from the default settings, with no button bindings and Snap Tap off. Changes to the active profile, bindings included, are kept as you make them. Up to ten per device.", "设备的第一个配置文件保留当前设置；之后创建的从默认设置开始，没有按键绑定，且 Snap Tap 关闭。对当前配置文件的更改（包括按键绑定）会即时保存。每台设备最多十个。"),
     ("Create", "创建"),
     ("Create one, then switch between them in one click.", "创建一个，即可一键切换。"),
     ("Active", "当前"),

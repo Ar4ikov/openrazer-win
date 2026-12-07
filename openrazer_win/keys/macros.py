@@ -167,6 +167,17 @@ class MacroStore:
             self._save()
         return clean
 
+    def replace(self, serial: str, bindings: dict) -> None:
+        """Every binding of `serial` at once: a profile's, switched to (issue
+        #44).  MacroError, and nothing changed, if one of them is not a binding."""
+        clean = {str(key): validate(action) for key, action in (bindings or {}).items()}
+        with self._lock:
+            if clean:
+                self._data[serial] = clean
+            else:
+                self._data.pop(serial, None)
+            self._save()
+
     def delete(self, serial: str, key: str) -> bool:
         with self._lock:
             keys = self._data.get(serial, {})

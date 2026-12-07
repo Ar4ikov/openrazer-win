@@ -86,8 +86,8 @@ Examples:
   openrazer-win snaptap allow add game.exe      work only in the programs listed"""
 
 PROFILE_HELP = """A profile is a named snapshot of a device's settings: per-zone effect,
-colours and brightness, the keyswitch mode, DPI and polling rate, and on a
-keyboard Snap Tap. Devices do not store colours themselves -- the daemon holds
+colours and brightness, the keyswitch mode, DPI and polling rate, what its keys
+or side buttons are bound to, and on a keyboard Snap Tap. Devices do not store colours themselves -- the daemon holds
 them -- so a profile is kept here and re-applied on demand.
 
 The profile last saved or loaded is the device's active one, marked * in the

@@ -20,6 +20,7 @@ from openrazer_win.core.profiles import ProfileStore
 from openrazer_win.daemon.demo import build_demo_backend
 from openrazer_win.daemon.protocol import RpcError
 from openrazer_win.daemon.server import DaemonService
+from openrazer_win.keys.macros import MacroStore
 from openrazer_win.keys.snaptap import SnapTapSettings
 from openrazer_win.keys.snaptap_host import SnapTapHost
 
@@ -38,6 +39,7 @@ def make_service(tmp_path, effects=False, product_ids=(BLACKWIDOW, MOUSE, HUNTSM
     return DaemonService(backend=build_demo_backend(product_ids), enable_effects=effects,
                          persistence=Persistence(str(tmp_path / 'p.json')),
                          profiles=ProfileStore(str(tmp_path / 'profiles.json')),
+                         macros=MacroStore(str(tmp_path / 'macros.json')),
                          snaptap=host)
 
 
@@ -293,6 +295,57 @@ def test_a_profile_never_turns_snap_tap_on_without_the_warning_acknowledged(serv
     assert status['enabled'] is False and status['acknowledged'] is False
     # The pairs are the user's own and harmless while it is off.
     assert status['pairs'] == [['KEY_W', 'KEY_S']]
+
+
+# -- bindings -----------------------------------------------------------------
+
+BACK = {'type': 'keys', 'sequence': 'ctrl+c'}
+FORWARD = {'type': 'keys', 'sequence': 'ctrl+v'}
+
+
+def test_a_mouse_profile_keeps_its_side_buttons_and_brings_them_back(service):
+    mouse = by_pid(service, MOUSE)
+    service.rpc_profile_save(mouse.serial, 'Work')
+    service.rpc_macro_set(mouse.serial, 'MOUSE4', BACK)
+    service.rpc_profile_create(mouse.serial, 'Game')
+    # A new profile has the buttons as they come, and what is bound now is its.
+    assert service.macros.bindings(mouse.serial) == {}
+    service.rpc_macro_set(mouse.serial, 'MOUSE5', FORWARD)
+    assert list(stored(service, mouse.serial, 'Game')['bindings']) == ['MOUSE5']
+
+    service.rpc_profile_load(mouse.serial, 'Work')
+    assert list(service.macros.bindings(mouse.serial)) == ['MOUSE4']
+    service.rpc_profile_load(mouse.serial, 'Game')
+    assert list(service.macros.bindings(mouse.serial)) == ['MOUSE5']
+    # Clearing one is kept as well.
+    service.rpc_macro_delete(mouse.serial, 'MOUSE5')
+    assert stored(service, mouse.serial, 'Game')['bindings'] == {}
+
+
+def test_a_keyboard_profile_keeps_its_macro_keys(service):
+    keyboard = by_pid(service, BLACKWIDOW)
+    service.rpc_profile_save(keyboard.serial, 'One')
+    service.rpc_macro_set(keyboard.serial, 'M1', BACK)
+    service.rpc_profile_create(keyboard.serial, 'Two')
+    service.rpc_profile_load(keyboard.serial, 'One')
+    assert list(service.macros.bindings(keyboard.serial)) == ['M1']
+
+
+def test_a_profile_from_before_bindings_leaves_them_as_they_are(service):
+    mouse = by_pid(service, MOUSE)
+    service.rpc_macro_set(mouse.serial, 'MOUSE4', BACK)
+    service.profiles.put(mouse.serial, 'Old', {'device': {}, 'zones': {}})
+    service.rpc_profile_load(mouse.serial, 'Old')
+    assert list(service.macros.bindings(mouse.serial)) == ['MOUSE4']
+
+
+def test_a_profile_with_a_binding_that_cannot_be_changes_none(service):
+    mouse = by_pid(service, MOUSE)
+    service.rpc_macro_set(mouse.serial, 'MOUSE4', BACK)
+    service.profiles.put(mouse.serial, 'Broken', {
+        'device': {}, 'zones': {}, 'bindings': {'MOUSE5': {'type': 'nonsense'}}})
+    service.rpc_profile_load(mouse.serial, 'Broken')
+    assert list(service.macros.bindings(mouse.serial)) == ['MOUSE4']
 
 
 # -- new profiles and copies --------------------------------------------------

@@ -572,7 +572,7 @@ impl Worker {
     fn after_switch(&mut self, serial: &str) {
         if let Some(caps) = self.caps(serial) {
             // A profile switches more than the lighting: the keyswitch mode,
-            // DPI and polling rate, and Snap Tap.
+            // DPI and polling rate, Snap Tap and the bindings.
             self.read_lighting(serial, &caps);
             self.read_performance(serial, &caps);
             self.read_keyboard(serial, &caps);
@@ -580,6 +580,8 @@ impl Worker {
         if let Ok(status) = self.with(|c| c.call("snaptap.status", json!({}))) {
             self.shared.lock().unwrap().snaptap = status;
         }
+        // And what its keys and buttons are bound to (issue #44).
+        self.reload_macros(serial);
         // The effect the daemon draws now is the new profile's: the per-key
         // page takes its layers from it, and with the last profile's still
         // here it showed those, and saved them into this one (issue #19).
