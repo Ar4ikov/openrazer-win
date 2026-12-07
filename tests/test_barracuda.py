@@ -8,7 +8,7 @@ import threading
 import pytest
 
 from openrazer_win.cli import main
-from openrazer_win.core.barracuda import IDLE_SECONDS, BarracudaDevice
+from openrazer_win.core.barracuda import IDLE_SECONDS, BarracudaDevice, ReceiverSilent
 from openrazer_win.core.device import DeviceError
 from openrazer_win.core.manager import DeviceManager
 from openrazer_win.core.persistence import Persistence
@@ -777,6 +777,65 @@ def test_silence_from_the_receiver_is_not_the_headset_being_off(headset):
         device.get_battery_level()
     assert device.is_headset_connected() is False
     assert device._quiet_until == 0.0
+
+
+# -- a receiver that has gone quiet (issue #57) ----------------------------------
+
+def test_a_receiver_that_says_nothing_at_all_is_not_a_headset_switched_off(headset, caplog):
+    device, fake = headset
+    fake.headset.asleep = True
+    with pytest.raises(ReceiverSilent, match='unplug it'):
+        device.get_battery_level()
+    # Asked once, and nothing sent to put a route back that it would not hear.
+    assert fake.headset.requests == [LINKED]
+    assert device.get_audio() == {'connected': False, 'receiver_silent': True}
+    assert device.is_headset_connected() is False
+    # Left alone for a while: no more questions, each a whole wait.
+    assert fake.headset.requests == [LINKED]
+    warnings = [r for r in caplog.records if 'stopped answering' in r.getMessage()]
+    assert len(warnings) == 1
+
+
+def test_a_receiver_that_wakes_up_is_asked_again(headset, caplog):
+    device, fake = headset
+    fake.headset.asleep = True
+    with pytest.raises(ReceiverSilent):
+        device.get_battery_level()
+    fake.headset.asleep = False
+    device._silent_until = 0.0          # the wait is over
+    with caplog.at_level('INFO'):
+        assert device.get_battery_level() == 85
+    assert any('answers again' in r.getMessage() for r in caplog.records)
+    # A second spell is said once more.
+    fake.headset.asleep = True
+    device._silent_until = 0.0
+    with pytest.raises(ReceiverSilent):
+        device.get_battery_level()
+    assert len([r for r in caplog.records if 'stopped answering' in r.getMessage()]) == 2
+
+
+def test_a_receiver_going_quiet_half_way_is_asked_where_its_route_is_next_time(headset):
+    device, fake = headset
+    fake.headset.silent = {(Family.LINK, Link.SET_ROUTE)}
+    with pytest.raises(ReceiverSilent):
+        device.get_battery_level()
+    assert fake.headset.requests == [LINKED, TRANSPORT, ROUTE, REMOTE]
+    fake.headset.silent = set()
+    device._silent_until = 0.0
+    assert device.get_battery_level() == 85
+    # Where it was left is asked before anything is passed on again.
+    assert fake.headset.requests[4:6] == [LINKED, ROUTE]
+
+
+def test_an_answer_to_something_else_is_not_silence(headset, monkeypatch):
+    device, fake = headset
+    emulated = fake.headset
+    acknowledge = emulated._ack
+    monkeypatch.setattr(emulated, '_ack', lambda family, sequence, *rest: acknowledge(
+        family, sequence - 1, *rest))
+    with pytest.raises(DeviceError) as raised:
+        device.get_battery_level()
+    assert not isinstance(raised.value, ReceiverSilent)
 
 
 # -- when things go wrong -----------------------------------------------------

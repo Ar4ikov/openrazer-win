@@ -83,7 +83,8 @@ pub fn page(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) 
     let leds = names(&caps["audio"]["dongle_led_modes"]);
     let connected = audio["connected"] == true;
     if !connected {
-        widgets::plain_panel(ui, |ui| widgets::empty_state(ui, t("The headset is switched off"), t("Switch it on to see and change its settings."), |_| {}));
+        let (title, text) = unreachable(&audio);
+        widgets::plain_panel(ui, |ui| widgets::empty_state(ui, title, &text, |_| {}));
         receiver(app, ui, device, &audio, &leds);
         return;
     }
@@ -266,10 +267,23 @@ fn receiver(app: &mut App, ui: &mut egui::Ui, device: &Device, audio: &Value, le
     }
 }
 
+/// Why a headset's settings cannot be shown, and what to do about it: it is
+/// switched off, its receiver has stopped answering, or reading it failed.
+fn unreachable(audio: &Value) -> (&'static str, String) {
+    if audio["receiver_silent"] == true {
+        (t("The receiver has stopped answering"), t("Unplug it and plug it back in. Some do this after hours with the headset switched off.").to_string())
+    } else if let Some(error) = audio["error"].as_str() {
+        (t("The headset could not be read"), error.to_string())
+    } else {
+        (t("The headset is switched off"), t("Switch it on to see and change its settings.").to_string())
+    }
+}
+
 /// The one sound setting worth having on Home.
 pub fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, detail: &Detail, caps: &Value) {
     let Some(audio) = detail.audio.as_ref().filter(|audio| audio["connected"] == true) else {
-        ui.label(widgets::dim(t("The headset is switched off")));
+        let title = detail.audio.as_ref().map_or(t("The headset is switched off"), |audio| unreachable(audio).0);
+        ui.label(widgets::dim(title));
         return;
     };
     let serial = device.serial.clone();

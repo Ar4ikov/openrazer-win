@@ -549,9 +549,13 @@ impl Worker {
 
     fn read_audio(&mut self, serial: &str) {
         if self.caps(serial).is_some_and(|caps| caps["audio"].is_object()) {
-            if let Ok(audio) = self.with(|c| c.device(serial, "get_audio", vec![], None)) {
-                self.update(serial, |d| d.audio = Some(audio));
-            }
+            // An error is shown, not the last answer: a receiver that had
+            // stopped answering looked like a headset switched off (issue #57).
+            let audio = match self.with(|c| c.device(serial, "get_audio", vec![], None)) {
+                Ok(audio) => audio,
+                Err(error) => json!({ "connected": false, "error": error.to_string() }),
+            };
+            self.update(serial, |d| d.audio = Some(audio));
         }
     }
 

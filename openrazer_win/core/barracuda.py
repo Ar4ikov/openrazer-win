@@ -34,6 +34,11 @@ logger = logging.getLogger(__name__)
 #: at a time.
 QUIET_SECONDS = 2.0
 
+#: How long a receiver that said nothing at all is left alone before it is
+#: asked again.  One that has gone quiet stays so until it is unplugged
+#: (issue #57), and every question to it costs the whole wait for an answer.
+SILENT_SECONDS = 15.0
+
 #: The sleep timers it takes, in seconds: never, and five lengths of time.
 IDLE_SECONDS = tuple(minutes * 60 for minutes in protocol.IDLE_MINUTES)
 
@@ -43,6 +48,16 @@ FALLBACK_SERIAL = 'BARX{0:04X}'
 
 class HeadsetOff(DeviceError):
     """The receiver is there and no headset is linked to it."""
+
+
+class ReceiverSilent(DeviceError):
+    """The receiver answers nothing at all, not even that a request came in.
+
+    Seen after the headset had been off for hours, with the sound still
+    working: only the receiver's HID side stops, and it comes back when it is
+    unplugged and plugged in again (issue #57).  Not the headset being off,
+    which the receiver says when asked.
+    """
 
 
 class BarracudaDevice:
@@ -59,6 +74,10 @@ class BarracudaDevice:
         self._capabilities: Optional[dict] = None
         #: Until when not to bother a headset that was not there.
         self._quiet_until = 0.0
+        #: Until when not to bother a receiver that said nothing at all, and
+        #: whether it is in such a spell, so that it is logged once a spell.
+        self._silent_until = 0.0
+        self._silent = False
         #: The receiver was left passing requests on, and would not stop.
         self._route_failed = False
         #: Whether the receiver answers the read length: None until asked.
@@ -179,6 +198,40 @@ class BarracudaDevice:
         except protocol.ProtocolError as error:
             raise DeviceError('{0}: {1}'.format(self.name, error)) from error
 
+    def _link(self, payload: Sequence[int], accept: Callable):
+        """A request to the receiver itself, as :meth:`_request`.
+
+        Nothing coming back at all, not even an acknowledgment, is the
+        receiver gone quiet; an answer that turns out not to be this
+        request's is not.
+        """
+        heard = []
+
+        def listen(sequence: int, frame: bytes):
+            heard.append(True)
+            return accept(sequence, frame)
+
+        result = self._request(Family.LINK, payload, listen)
+        if heard:
+            if self._silent:
+                self._silent = False
+                logger.info('%s: the receiver answers again', self.name)
+        elif result is None:
+            raise self._gone_silent()
+        return result
+
+    def _gone_silent(self) -> ReceiverSilent:
+        self._silent_until = time.monotonic() + SILENT_SECONDS
+        if not self._silent:
+            self._silent = True
+            logger.warning('%s: the receiver has stopped answering; unplugging it and '
+                           'plugging it back in wakes it up', self.name)
+        return self._silent_error()
+
+    def _silent_error(self) -> ReceiverSilent:
+        return ReceiverSilent('{0}: the receiver did not answer at all; unplug it and plug '
+                              'it back in'.format(self.name))
+
     def _ask(self, command: int) -> int:
         """Ask the receiver for one of its own values.
 
@@ -195,15 +248,15 @@ class BarracudaDevice:
                 return None
             return protocol.link_reply(frame, command)
 
-        value = self._request(Family.LINK, (command,), accept)
+        value = self._link((command,), accept)
         if value is None:
             raise DeviceError('{0} did not answer'.format(self.name))
         return value
 
     def _set_route(self, route: int) -> None:
         """Tell the receiver where requests for the headset go, and see that it has."""
-        done = self._request(
-            Family.LINK, (Link.SET_ROUTE, route),
+        done = self._link(
+            (Link.SET_ROUTE, route),
             lambda sequence, frame: protocol.ack(frame, Family.LINK, sequence))
         if done is None:
             raise DeviceError('{0} did not answer'.format(self.name))
@@ -252,7 +305,10 @@ class BarracudaDevice:
         return HeadsetOff('{0} is switched off'.format(self.name))
 
     def _reach(self) -> None:
-        """Fail at once for a headset just found to be off."""
+        """Fail at once for a headset just found to be off, or a receiver just
+        found to say nothing."""
+        if time.monotonic() < self._silent_until:
+            raise self._silent_error()
         if time.monotonic() < self._quiet_until:
             raise HeadsetOff('{0} is switched off'.format(self.name))
 
@@ -305,6 +361,11 @@ class BarracudaDevice:
 
     def _restore_route(self) -> bool:
         """Have the receiver answer for itself again; twice if it takes that."""
+        if time.monotonic() < self._silent_until:
+            # It would not hear it.  Where its route is now is asked before
+            # anything is passed on again.
+            self._route_failed = True
+            return False
         for _attempt in range(2):
             try:
                 self._set_route(protocol.ROUTE_LOCAL)
@@ -358,7 +419,7 @@ class BarracudaDevice:
         The receiver says, and does so without the headset being asked a thing.
         """
         with self._lock:
-            if time.monotonic() < self._quiet_until:
+            if time.monotonic() < max(self._quiet_until, self._silent_until):
                 return False
             try:
                 linked = self._ask(Link.GET_LINK) == 1
@@ -396,7 +457,8 @@ class BarracudaDevice:
 
     # -- sound -------------------------------------------------------------
     def get_audio(self) -> dict:
-        """All the sound settings at once, and whether the headset is there."""
+        """All the sound settings at once, and whether the headset is there --
+        or, ``receiver_silent``, whether its receiver has stopped answering."""
         def read() -> dict:
             return {
                 'connected': True,
@@ -411,6 +473,8 @@ class BarracudaDevice:
             return self._with_headset(read)
         except HeadsetOff:
             return {'connected': False}
+        except ReceiverSilent:
+            return {'connected': False, 'receiver_silent': True}
 
     def _preset(self) -> str:
         value = self._byte(Register.EQ_PRESET, 'equalizer preset',

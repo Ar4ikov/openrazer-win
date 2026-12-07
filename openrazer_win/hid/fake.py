@@ -376,6 +376,9 @@ class FakeBarracuda:
         self.inside_reply: list = []
         #: Requests that draw nothing at all, as (family, first payload byte).
         self.silent: set = set()
+        #: Draws nothing at all for any request, as a receiver left hours with
+        #: its headset off was seen to (issue #57).
+        self.asleep = False
         #: Registers whose writes are taken, answered as done, and not kept.
         self.forgetful: set = set()
         #: Told to change the route, the receiver says yes and does not.
@@ -452,7 +455,7 @@ class FakeBarracuda:
             raise HidError('bad Barracuda report length')
         payload = bytes(data[start:start + length])
         self.requests.append((family, payload))
-        if not payload or (family, payload[0]) in self.silent:
+        if self.asleep or not payload or (family, payload[0]) in self.silent:
             return []
         if family == barracuda.Family.LINK:
             return self._reports(self._link(sequence, payload))

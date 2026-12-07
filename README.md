@@ -184,6 +184,9 @@ too. The daemon does it with a low-level mouse hook, installed only while a conn
 side button reassigned. Windows does not say which mouse a button came from, so while that mouse is
 connected its bindings apply to the side buttons of every mouse.
 
+The bindings, a keyboard's macro keys' as well, belong to the profile in use: switching profiles
+switches them, and a new profile starts with none.
+
 The **Basilisk V3** and the **Viper Ultimate** keep their buttons in their own memory, so on them
 the *Buttons* tab also shows the profiles stored on the mouse (the Viper Ultimate has just the one), what every button does on the normal and the Hypershift layer,
 and the macros Synapse saved there. A button changed here is written into the mouse and works on
@@ -658,6 +661,10 @@ and switching between paired devices are left alone, as is pairing.
 Upstream has no driver for it. This follows [leag/razer-barracuda](https://github.com/leag/razer-barracuda)
 (MIT), which worked the protocol out on the headset. Here it has only been run against an emulator,
 since nobody here owns one.
+
+Its receiver can stop answering altogether while the sound goes on working; one did after hours
+with the headset switched off. Studio then says so instead of showing the headset as off, the
+daemon's log has a warning, and unplugging the receiver and plugging it back in brings it back.
 
 The Kraken headsets are covered too, through their own protocol: rather than the 90-byte control
 report, they expose the lighting controller's RAM, so colours are written to fixed addresses and a
