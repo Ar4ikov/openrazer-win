@@ -91,6 +91,8 @@ pub struct App {
     tray_ok: bool,
     /// What the tray says of the devices now.
     tray_lines: Vec<String>,
+    /// The batteries shown as icons of their own, as last sent to the tray.
+    tray_batteries: Vec<shell::BatteryIcon>,
     low_battery: super::battery::LowBattery,
     capture: Option<Capture>,
     /// The library macro the screenshot hook opened, so it is opened once.
@@ -191,6 +193,7 @@ impl App {
             started: Instant::now(),
             tray_ok,
             tray_lines: Vec::new(),
+            tray_batteries: Vec::new(),
             low_battery: Default::default(),
             hide_frames: if background && tray_ok { 4 } else { 0 },
             capture,
@@ -285,6 +288,13 @@ fn set_tray_devices(lines: &[String]) {
     }
 }
 
+/// Show `batteries` as icons of their own in the tray, if there is one.
+fn set_tray_batteries(batteries: &[shell::BatteryIcon]) {
+    if let Some(TrayIcon(tray)) = TRAY.lock().unwrap().as_mut() {
+        tray.set_batteries(batteries);
+    }
+}
+
 fn quit() {
     drop(TRAY.lock().unwrap().take());
     std::process::exit(0);
@@ -309,6 +319,11 @@ impl eframe::App for App {
         if lines != self.tray_lines {
             set_tray_devices(&lines);
             self.tray_lines = lines;
+        }
+        let batteries = super::battery::tray_icons(&self.settings, &snap);
+        if batteries != self.tray_batteries {
+            set_tray_batteries(&batteries);
+            self.tray_batteries = batteries;
         }
         self.low_battery.check(&self.settings, &snap);
         self.low_battery.show(ctx, &self.settings);

@@ -108,6 +108,12 @@ fn tray(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
         return;
     }
     widgets::panel(ui, t("Batteries in the tray"), |ui| {
+        let mut icons = app.settings.tray_battery_icons;
+        if widgets::toggle_row(ui, t("Battery icons"), t("An icon of its own in the tray for each device shown here, with its charge as a number: red when low, green while charging, grey while it is away."), &mut icons) {
+            app.settings.tray_battery_icons = icons;
+            app.save_settings();
+        }
+        widgets::divider(ui);
         widgets::help(ui, t("What hovering over the tray icon and its menu show. Give a device a shorter name there, or leave it out."));
         for entry in &entries {
             let listed = snap.devices.iter().any(|device| battery::key(snap, device) == entry.key);

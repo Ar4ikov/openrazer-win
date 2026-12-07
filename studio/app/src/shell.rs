@@ -272,6 +272,91 @@ pub fn icon_rgba(size: u32) -> Vec<u8> {
     pixels
 }
 
+/// What a battery icon of its own says with its colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Charge {
+    Normal,
+    /// At or under the charge the low-battery warning comes at.
+    Low,
+    Charging,
+    /// The last level it reported, from a device not here now.
+    Offline,
+}
+
+/// A device's battery as an icon of its own in the tray (issue #45).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BatteryIcon {
+    /// What the battery is filed under.
+    pub key: String,
+    pub tooltip: String,
+    /// 0 to 100.
+    pub level: u8,
+    pub charge: Charge,
+}
+
+/// The digits 0 to 9, three pixels wide and five high, a row a number.
+const DIGITS: [[u8; 5]; 10] = [
+    [0b111, 0b101, 0b101, 0b101, 0b111],
+    [0b010, 0b110, 0b010, 0b010, 0b111],
+    [0b111, 0b001, 0b111, 0b100, 0b111],
+    [0b111, 0b001, 0b111, 0b001, 0b111],
+    [0b101, 0b101, 0b111, 0b001, 0b001],
+    [0b111, 0b100, 0b111, 0b001, 0b111],
+    [0b111, 0b100, 0b111, 0b101, 0b111],
+    [0b111, 0b001, 0b001, 0b001, 0b001],
+    [0b111, 0b101, 0b111, 0b101, 0b111],
+    [0b111, 0b101, 0b111, 0b001, 0b111],
+];
+
+/// A battery icon: `level` in square digits on a rounded tile the colour of
+/// `charge`, RGBA, `SIZE` pixels a side.  Digits drawn rather than text:
+/// there is no font to hand outside a frame, and at the 16 to 24 pixels the
+/// tray shows them, blocks read better than letters.
+pub fn battery_rgba(level: u8, charge: Charge) -> Vec<u8> {
+    const SIZE: usize = 32;
+    let (tile, ink) = match charge {
+        Charge::Normal => ([32, 36, 42], [240, 240, 240]),
+        Charge::Low => ([200, 40, 40], [255, 255, 255]),
+        Charge::Charging => ([68, 214, 44], [16, 20, 24]),
+        Charge::Offline => ([60, 64, 70], [150, 150, 150]),
+    };
+    let text = level.min(100).to_string();
+    // Two digits fill the tile; "100" takes smaller ones to fit.
+    let (scale, gap) = if text.len() > 2 { (3, 2) } else { (4, 4) };
+    let width = text.len() * 3 * scale + (text.len() - 1) * gap;
+    let (left, top) = ((SIZE - width) / 2, (SIZE - 5 * scale) / 2);
+    let mut pixels = vec![0u8; SIZE * SIZE * 4];
+    let radius = 7.0_f32;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            // How far into a rounded corner, for its edge to be smooth.
+            let corner = |p: usize| (radius - (p as f32 + 0.5)).max((p as f32 + 0.5) - (SIZE as f32 - radius)).max(0.0);
+            let (dx, dy) = (corner(x), corner(y));
+            let alpha = (radius - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+            let i = (y * SIZE + x) * 4;
+            pixels[i..i + 3].copy_from_slice(&tile);
+            pixels[i + 3] = (alpha * 255.0) as u8;
+        }
+    }
+    for (n, digit) in text.bytes().map(|b| usize::from(b - b'0')).enumerate() {
+        let x0 = left + n * (3 * scale + gap);
+        for (row, bits) in DIGITS[digit].iter().enumerate() {
+            for column in 0..3 {
+                if bits & (0b100 >> column) == 0 {
+                    continue;
+                }
+                for y in top + row * scale..top + (row + 1) * scale {
+                    for x in x0 + column * scale..x0 + (column + 1) * scale {
+                        let i = (y * SIZE + x) * 4;
+                        pixels[i..i + 3].copy_from_slice(&ink);
+                    }
+                }
+            }
+        }
+    }
+    pixels
+}
+
 pub enum TrayAction {
     Open,
     /// The icon was clicked.
@@ -287,6 +372,8 @@ pub struct Tray {
     /// The devices' lines at the top of the menu, and the line under them.
     rows: Vec<tray_icon::menu::MenuItem>,
     divider: tray_icon::menu::PredefinedMenuItem,
+    /// The batteries with icons of their own, as each was last drawn.
+    batteries: Vec<(BatteryIcon, tray_icon::TrayIcon)>,
 }
 
 impl Tray {
@@ -326,7 +413,37 @@ impl Tray {
                 on_action(TrayAction::Toggle);
             }
         }));
-        Some(Tray { icon: tray, menu, rows: Vec::new(), divider: PredefinedMenuItem::separator() })
+        Some(Tray { icon: tray, menu, rows: Vec::new(), divider: PredefinedMenuItem::separator(), batteries: Vec::new() })
+    }
+
+    /// Show `wanted`, each as an icon of its own beside Studio's; one no
+    /// longer wanted goes.  A click on one opens Studio, as on Studio's own:
+    /// that handler is the same for every icon.
+    pub fn set_batteries(&mut self, wanted: &[BatteryIcon]) {
+        use tray_icon::{Icon, TrayIconBuilder};
+
+        self.batteries.retain(|(shown, _)| wanted.iter().any(|w| w.key == shown.key));
+        for battery in wanted {
+            let picture = || Icon::from_rgba(battery_rgba(battery.level, battery.charge), 32, 32).ok();
+            match self.batteries.iter_mut().find(|(shown, _)| shown.key == battery.key) {
+                Some((shown, _)) if shown == battery => {}
+                Some((shown, icon)) => {
+                    if (shown.level, shown.charge) != (battery.level, battery.charge) {
+                        let _ = icon.set_icon(picture());
+                    }
+                    if shown.tooltip != battery.tooltip {
+                        let _ = icon.set_tooltip(Some(&battery.tooltip));
+                    }
+                    *shown = battery.clone();
+                }
+                None => {
+                    let Some(picture) = picture() else { continue };
+                    if let Ok(icon) = TrayIconBuilder::new().with_icon(picture).with_tooltip(&battery.tooltip).build() {
+                        self.batteries.push((battery.clone(), icon));
+                    }
+                }
+            }
+        }
     }
 
     /// Show each device's line at the top of the menu, and in the tooltip.
@@ -375,6 +492,37 @@ fn tooltip(lines: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whether the pixel at (x, y) of a battery icon is drawn in its ink.
+    fn inked(pixels: &[u8], x: usize, y: usize, ink: [u8; 3]) -> bool {
+        let i = (y * 32 + x) * 4;
+        pixels[i..i + 3] == ink
+    }
+
+    #[test]
+    fn a_battery_icon_shows_its_level_in_digits_on_a_tile() {
+        let pixels = battery_rgba(42, Charge::Normal);
+        assert_eq!(pixels.len(), 32 * 32 * 4);
+        // Corners rounded off, the middle of the tile solid.
+        assert_eq!(pixels[3], 0);
+        assert_eq!(pixels[(16 * 32 + 16) * 4 + 3], 255);
+        // "4" starts with a bar down its left, "2" with a bar across its top.
+        let white = [240, 240, 240];
+        assert!(inked(&pixels, 3, 7, white) && inked(&pixels, 3, 11, white));
+        assert!((18..30).all(|x| inked(&pixels, x, 6, white)));
+        assert!(!inked(&pixels, 7, 7, white));
+    }
+
+    #[test]
+    fn a_full_battery_fits_three_digits_and_each_state_has_its_colour() {
+        let full = battery_rgba(100, Charge::Charging);
+        let ink = [16, 20, 24];
+        let drawn: Vec<usize> = (0..32).filter(|&x| (0..32).any(|y| inked(&full, x, y, ink))).collect();
+        assert!(drawn.first() >= Some(&0) && drawn.last() <= Some(&31));
+        assert_eq!(full[(16 * 32) * 4 + 1], 214);
+        assert_eq!(battery_rgba(9, Charge::Low)[(16 * 32) * 4], 200);
+        assert_eq!(battery_rgba(250, Charge::Offline), battery_rgba(100, Charge::Offline));
+    }
 
     #[test]
     fn the_tooltip_is_cut_at_a_whole_line() {

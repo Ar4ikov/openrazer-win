@@ -70,18 +70,40 @@ pub fn name<'a>(settings: &'a Settings, entry: &'a Entry) -> &'a str {
     settings.tray_names.get(&entry.key).map(|name| name.trim()).filter(|name| !name.is_empty()).unwrap_or(&entry.name)
 }
 
+/// The tray's line for `entry`: its name and level, and whether it is charging
+/// or not here.  None while it has no level.
+fn line(settings: &Settings, entry: &Entry) -> Option<String> {
+    let (name, level) = (name(settings, entry), entry.level?);
+    Some(match (entry.live, entry.charging) {
+        (true, true) => format!("{name}: {level:.0}% ({})", t("charging")),
+        (true, false) => format!("{name}: {level:.0}%"),
+        (false, _) => format!("{name}: {level:.0}% ({})", t("offline")),
+    })
+}
+
 /// The tray's lines, one for each device not hidden from it.
 pub fn tray_lines(settings: &Settings, snap: &Snapshot) -> Vec<String> {
+    entries(snap).iter().filter(|entry| !settings.tray_hidden.contains(&entry.key)).filter_map(|entry| line(settings, entry)).collect()
+}
+
+/// The batteries with icons of their own: each device in the tray, when they
+/// are asked for (issue #45).
+pub fn tray_icons(settings: &Settings, snap: &Snapshot) -> Vec<shell::BatteryIcon> {
+    if !settings.tray_battery_icons {
+        return Vec::new();
+    }
     entries(snap)
         .iter()
         .filter(|entry| !settings.tray_hidden.contains(&entry.key))
         .filter_map(|entry| {
-            let (name, level) = (name(settings, entry), entry.level?);
-            Some(match (entry.live, entry.charging) {
-                (true, true) => format!("{name}: {level:.0}% ({})", t("charging")),
-                (true, false) => format!("{name}: {level:.0}%"),
-                (false, _) => format!("{name}: {level:.0}% ({})", t("offline")),
-            })
+            let (tooltip, level) = (line(settings, entry)?, entry.level?);
+            let charge = match (entry.live, entry.charging) {
+                (false, _) => shell::Charge::Offline,
+                (true, true) => shell::Charge::Charging,
+                (true, false) if level <= f64::from(settings.low_battery_warn_at) => shell::Charge::Low,
+                (true, false) => shell::Charge::Normal,
+            };
+            Some(shell::BatteryIcon { key: entry.key.clone(), tooltip, level: level.round().clamp(0.0, 100.0) as u8, charge })
         })
         .collect()
 }
@@ -246,6 +268,27 @@ mod tests {
         );
         settings.tray_hidden.extend(["B".to_string(), "E".to_string()]);
         assert_eq!(tray_lines(&settings, &snap).len(), 2);
+    }
+
+    #[test]
+    fn battery_icons_are_for_the_devices_in_the_tray_once_asked_for() {
+        use crate::shell::Charge;
+        let mut settings = Settings::default();
+        let snap = snapshot(vec![
+            (mouse("A", "Razer Viper Ultimate (Wireless)", 1), detail(Some(55.4), None, false)),
+            (mouse("B", "Razer Basilisk V3 Pro", 2), detail(Some(80.0), None, true)),
+            (mouse("C", "Razer Naga", 3), detail(Some(30.0), Some(100), false)),
+            (mouse("D", "Razer Orochi V2", 4), detail(Some(9.0), None, false)),
+        ]);
+        assert!(tray_icons(&settings, &snap).is_empty());
+        settings.tray_battery_icons = true;
+        settings.tray_hidden.insert("C".into());
+        let icons = tray_icons(&settings, &snap);
+        let shown: Vec<(&str, u8, Charge)> = icons.iter().map(|i| (i.key.as_str(), i.level, i.charge)).collect();
+        assert_eq!(shown, [("A", 55, Charge::Normal), ("B", 80, Charge::Charging), ("D", 9, Charge::Low)]);
+        assert_eq!(icons[0].tooltip, "Viper Ultimate (Wireless): 55%");
+        settings.tray_hidden.clear();
+        assert_eq!(tray_icons(&settings, &snap)[2].charge, Charge::Offline);
     }
 
     #[test]

@@ -52,6 +52,9 @@ pub struct Settings {
     pub tray_names: BTreeMap<String, String>,
     /// Devices left out of the tray, by serial.
     pub tray_hidden: BTreeSet<String>,
+    /// Each device in the tray also has an icon of its own with its charge
+    /// on it (issue #45).
+    pub tray_battery_icons: bool,
     pub low_battery_warning: bool,
     /// The charge, in percent, the warning comes at.
     pub low_battery_warn_at: u8,
@@ -82,6 +85,7 @@ impl Default for Settings {
             chroma_games: Vec::new(),
             tray_names: BTreeMap::new(),
             tray_hidden: BTreeSet::new(),
+            tray_battery_icons: false,
             low_battery_warning: true,
             low_battery_warn_at: 15,
             low_battery_rearm_at: 25,
