@@ -1,8 +1,8 @@
 //! Integrations: what works today, with its switches, and what is still to come.
 //!
-//! Nothing here pretends to work. Each tile says plainly whether it is
-//! planned or only an idea, and asks for a vote, so what gets built next is
-//! what people actually want.
+//! Nothing here pretends to work. Each tile says plainly whether it works now
+//! or is only an idea, and asks for a vote, so what gets built next is what
+//! people actually want.
 
 use super::app::{scroll, App};
 use crate::chroma;
@@ -18,7 +18,6 @@ use std::path::Path;
 #[derive(Clone, Copy, PartialEq)]
 enum Status {
     Ready,
-    Planned,
     Idea,
 }
 
@@ -41,7 +40,6 @@ fn apps() -> Vec<Item> {
 
 fn devices() -> Vec<Item> {
     vec![
-        Item { glyph: icon::SYNC, name: "OpenRGB", text: t("Other brands' lights, through OpenRGB, following the effects chosen in Studio."), status: Status::Planned },
         Item { glyph: icon::BULB, name: "Philips Hue", text: t("Room lights matching the desk."), status: Status::Idea },
         Item { glyph: icon::BULB, name: "Nanoleaf", text: t("Panels on the wall in step with the keyboard."), status: Status::Idea },
         Item { glyph: icon::BULB, name: "WLED", text: t("LED strips behind the monitor or desk."), status: Status::Idea },
@@ -257,9 +255,6 @@ fn card(ui: &mut egui::Ui, item: &Item, row: egui::Id) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match item.status {
                 Status::Ready => {
                     widgets::badge(ui, t("Works now"), ACCENT);
-                }
-                Status::Planned => {
-                    widgets::badge(ui, t("Planned"), theme::INFO);
                 }
                 Status::Idea => {
                     widgets::badge(ui, t("Idea"), TEXT_DIM);

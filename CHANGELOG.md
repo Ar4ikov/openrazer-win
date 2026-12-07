@@ -6,6 +6,12 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **OpenRGB is no longer listed as planned on the *Integrations* page.** It
+  has worked since 1.7.0, in its own panel on the same page, and a second
+  tile marked *Planned* made it look as if it did not.
+
 ## [1.7.4] - 2026-12-07
 
 ### Added
