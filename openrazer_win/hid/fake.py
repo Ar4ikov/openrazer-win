@@ -545,6 +545,9 @@ class FakeDeviceState:
         #: cycles through.
         #: What was never written reads 0, as on a mouse fresh from the box.
         self.wheel: dict = {}
+        #: Asked which modes its button goes through, say 0 whatever they are,
+        #: as a Basilisk V4 Pro was seen to (issue #41).
+        self.wheel_modes_unread = False
         #: The sensor (class 0x0B): on, its lift mode and value, the two levels
         #: of an asymmetric cut-off as sent, and the rotation as sent.
         self.sensor_state = 0
@@ -868,6 +871,8 @@ class FakeRazerDevice:
             response.set_argument(1, state.scroll_mode)
         elif (cls, cmd) in ((0x02, 0x16), (0x02, 0x17), (0x02, 0x22), (0x02, 0x23), (0x15, 0x0B)):
             state.wheel[(cls, cmd, args[0])] = args[1]
+        elif (cls, cmd) == (0x15, 0x8B) and state.wheel_modes_unread:
+            response.set_argument(1, 0)
         elif (cls, cmd) in ((0x02, 0x96), (0x02, 0x97), (0x02, 0xA2), (0x02, 0xA3), (0x15, 0x8B)):
             response.set_argument(1, state.wheel.get((cls, cmd & 0x7F, args[0]), 0))
         elif (cls, cmd) == (0x0B, 0x03):  # sensor on or off

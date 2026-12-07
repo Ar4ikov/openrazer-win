@@ -220,7 +220,7 @@ class DaemonService:
             device.enter_driver_mode(keys_handled=handled)
             device.restore()
             # After the mode switch, which on some keyboards resets it (issue #33).
-            for name in ('restore_poll_rate', 'restore_sensor'):
+            for name in ('restore_poll_rate', 'restore_sensor', 'restore_scroll_wheel'):
                 restore = getattr(device, name, None)
                 if restore is not None:
                     restore()

@@ -827,12 +827,28 @@ class RazerDevice:
 
     def get_scroll_wheel(self) -> dict:
         """How strong acceleration and Smart-Reel are (0 low to 4 high) and the
-        modes the mode button goes through."""
+        modes the mode button goes through.
+
+        The mouse keeps the modes, but asked for them a Basilisk V4 Pro has only
+        been seen to say 0 (issue #41: one with free spin taken out said all
+        three after it was plugged in again, and its Smart-Reel had nothing to
+        switch to).  0 says nothing, then, and the modes last chosen here are
+        what it has.
+        """
+        bits = self._wheel(scroll.CYCLED_MODES, read=True)
+        saved = self._saved_cycled_modes()
         return {
             'acceleration_level': self._wheel(scroll.ACCELERATION_LEVEL, read=True),
             'smart_reel_level': self._wheel(scroll.SMART_REEL_LEVEL, read=True),
-            'cycled_modes': scroll.modes(self._wheel(scroll.CYCLED_MODES, read=True)),
+            'cycled_modes': saved if not bits and saved else scroll.modes(bits),
         }
+
+    def _saved_cycled_modes(self) -> Optional[list]:
+        saved = self.persistence.get_device_value(self.serial, 'scroll_cycled_modes', None)
+        try:
+            return scroll.modes(scroll.mask(saved)) if saved else None
+        except (TypeError, ValueError):
+            return None
 
     def set_scroll_acceleration_level(self, level: int) -> None:
         self._wheel(scroll.ACCELERATION_LEVEL, scroll.level(level))
@@ -846,12 +862,27 @@ class RazerDevice:
         bits = scroll.mask(modes)
         self._wheel(scroll.CYCLED_MODES, bits)
         left = scroll.modes(bits)
+        self.persistence.set_device_value(self.serial, 'scroll_cycled_modes', left)
         try:
             current = self.get_scroll_mode()
         except (NotSupported, RecipeError, DeviceError):
             return
         if current not in left:
             self.set_scroll_mode(left[0])
+
+    def restore_scroll_wheel(self) -> None:
+        """Give the mode button back the modes last chosen here.  What the mouse
+        reads cannot say whether it has them (see :meth:`get_scroll_wheel`), so
+        unless it reads them it is told again; telling it what it has changes
+        nothing."""
+        saved = self._saved_cycled_modes()
+        if saved is None or self.info.pid not in SCROLL_WHEEL_PIDS:
+            return
+        try:
+            if scroll.modes(self._wheel(scroll.CYCLED_MODES, read=True)) != saved:
+                self._wheel(scroll.CYCLED_MODES, scroll.mask(saved))
+        except (NotSupported, DeviceError):
+            logger.debug('could not restore the wheel of %s', self.name, exc_info=True)
 
     # -- mouse: the sensor -------------------------------------------------
     def _sensor(self, command: int, args: bytes) -> bytes:

@@ -73,6 +73,37 @@ def test_a_mode_taken_out_is_left_for_the_first_one_kept(mouse):
     assert device.get_scroll_mode() == 2
 
 
+def test_modes_the_mouse_will_not_read_back_are_the_ones_chosen_here(mouse):
+    device, fake = mouse
+    fake.state.wheel_modes_unread = True
+    device.set_scroll_cycled_modes([0, 2])
+    assert device.get_scroll_wheel()['cycled_modes'] == [0, 2]
+
+
+def test_the_modes_are_told_again_when_the_mouse_comes_back(persistence):
+    again, fake = make_device(WIRED, persistence)
+    # Chosen here before it was unplugged; plugged in again, it reads 0 for
+    # its modes, as one was seen to (issue #41).
+    persistence.set_device_value(again.serial, 'scroll_cycled_modes', [0, 2])
+    fake.state.wheel_modes_unread = True
+    fake.state.sent.clear()
+    again.restore_scroll_wheel()
+    assert sent(fake) == [(0x15, 0x0B, 2, bytes((1, 0x05)))]
+    assert again.get_scroll_wheel()['cycled_modes'] == [0, 2]
+    # One that reads them is not told what it has.
+    fake.state.wheel_modes_unread = False
+    fake.state.sent.clear()
+    again.restore_scroll_wheel()
+    assert sent(fake) == []
+    again.close()
+
+
+def test_nothing_chosen_here_is_nothing_to_restore(mouse):
+    device, fake = mouse
+    device.restore_scroll_wheel()
+    assert sent(fake, reads=True) == []
+
+
 def test_a_mouse_that_cannot_say_its_profile_uses_the_first(mouse):
     device, fake = mouse
     fake.state.onboard['active'] = None
