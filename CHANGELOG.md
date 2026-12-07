@@ -6,6 +6,39 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-12-07
+
+### Added
+
+- **Profiles keep what keys and buttons are bound to.** A mouse's side buttons
+  and a keyboard's macro keys belong to the profile in use: switching
+  profiles, by hand or by app, switches them too, and a new profile starts
+  with none ([#44](https://github.com/Ar4ikov/openrazer-win/issues/44)). A profile saved before this has no
+  bindings in it and leaves the keys as they are.
+- **Battery icons in the tray.** *Settings → Batteries in the tray* has a
+  switch that gives each device listed there an icon of its own with its
+  charge as a number: red when it is low, green while it charges, grey while
+  the device is away ([#45](https://github.com/Ar4ikov/openrazer-win/issues/45)).
+- **`openrazer-win dpi-stages`** shows a mouse's DPI stages and the one in
+  use, sets them, and switches stage by number or with `--next` and
+  `--previous`, for a hotkey program such as AutoHotkey to call
+  ([#46](https://github.com/Ar4ikov/openrazer-win/issues/46)).
+
+### Fixed
+
+- **A Basilisk V4 Pro's mode button keeps the modes chosen for it.** Plugged
+  in again, the mouse does not say which modes its button goes through, so
+  Studio showed all three on; with free spin off, Smart Reel then looked
+  broken. The modes chosen in Studio are remembered and given back to the
+  mouse when it connects ([#41](https://github.com/Ar4ikov/openrazer-win/issues/41)).
+- **A Barracuda X whose receiver has stopped answering no longer shows as
+  switched off.** The receiver can go quiet after hours with the headset off,
+  while the sound keeps working. Studio now says so and that plugging the
+  receiver in again brings it back, the daemon logs it once, and it stops
+  waiting on the silent receiver over and over ([#57](https://github.com/Ar4ikov/openrazer-win/issues/57)). Thanks
+  to the reporter for working out where it fails. Any other error in reading
+  a headset is shown too, instead of the last reading.
+
 ## [1.7.3] - 2026-12-06
 
 ### Added
