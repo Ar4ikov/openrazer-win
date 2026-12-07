@@ -311,7 +311,7 @@ impl Tray {
         let on_action = std::sync::Arc::new(on_action);
         let (open_id, restart_id, quit_id) = (open.id().clone(), restart.id().clone(), quit.id().clone());
         let menu_action = on_action.clone();
-        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+        let on_menu: std::sync::Arc<dyn Fn(MenuEvent) + Send + Sync> = std::sync::Arc::new(move |event: MenuEvent| {
             if event.id == open_id {
                 menu_action(TrayAction::Open);
             } else if event.id == restart_id {
@@ -319,7 +319,8 @@ impl Tray {
             } else if event.id == quit_id {
                 menu_action(TrayAction::Quit);
             }
-        }));
+        });
+        MenuEvent::set_event_handler(Some(on_menu));
         TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                 on_action(TrayAction::Toggle);
