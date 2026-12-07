@@ -14,7 +14,7 @@ eframe = { version = "0.31", default-features = false, features = ["glow", "defa
 egui = "0.31"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-winreg = "0.55"
+winreg = "0.56"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Security",
