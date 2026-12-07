@@ -1,5 +1,6 @@
 # Dependency updates arrive as pull requests, reviewed like any other: they touch
 # owner-reviewed paths (workflows, Cargo files), so the owner approves them.
+# Security updates are separate (repository settings) and still cover gui/.
 version: 2
 updates:
   # Keeps the SHA-pinned actions current; the comment after each pin is the version.
@@ -16,12 +17,15 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    ignore:
+      # egui and eframe only move together, and each 0.x step changes their API:
+      # moving them is a migration done on purpose, not a monthly bump.
+      - dependency-name: egui
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: eframe
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
 
-  - package-ecosystem: cargo
-    directory: /gui
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 3
+  # gui/ is frozen (new UI goes into Studio), so it gets no version updates.
 
   - package-ecosystem: pip
     directory: /
