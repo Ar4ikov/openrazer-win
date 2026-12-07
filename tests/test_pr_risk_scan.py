@@ -59,7 +59,7 @@ BASE = {
 
 #: One pull request with every kind of change, each in a file of its own.
 MIXED = {
-    'openrazer_win/access.py': 'access = "user‮ ⁦// check admin⁩ ⁦"\n',
+    'openrazer_win/access.py': 'access = "user\u202e \u2066// check admin\u2069 \u2066"\n',
     'docs/thanks.md': 'Thanks for reading!' + SMUGGLED + '\n',
     'studio/core/src/ru.rs': ('pub const HELLO: &str = "Привет, мир";\n'
                               '// Приветствие на главной странице.\n'),
@@ -199,7 +199,7 @@ def test_a_bidi_control_blocks_and_the_report_shows_it_as_a_code_point(mixed):
     markdown = scanner.render_markdown(mixed)
     as_json = scanner.render_json(mixed)
     assert '<U+202E>' in markdown and '<U+2066>' in markdown
-    for char in '‮⁦⁩':
+    for char in '\u202e\u2066\u2069':
         assert char not in markdown and char not in as_json
         assert '\\u%04x' % ord(char) not in as_json
 
@@ -329,13 +329,13 @@ def test_a_symlink_blocks(mixed):
 
 
 def test_the_command_line_exit_codes(repo):
-    blocked = _branch(repo, 'cli-blocked', {'openrazer_win/x.py': 'x = 1  # ‮\n'})
+    blocked = _branch(repo, 'cli-blocked', {'openrazer_win/x.py': 'x = 1  # \u202e\n'})
     run = _cli(repo, '--base', 'main', '--head', 'docs')
     assert run.returncode == 0, run.stderr
     assert b'**Verdict: ROUTINE**' in run.stdout
     run = _cli(repo, '--base', 'main', '--head', blocked)
     assert run.returncode == 2, run.stderr
-    assert b'<U+202E>' in run.stdout and '‮'.encode('utf-8') not in run.stdout
+    assert b'<U+202E>' in run.stdout and '\u202e'.encode('utf-8') not in run.stdout
 
 
 def test_a_bad_ref_or_option_exits_with_1(repo, capsys):
