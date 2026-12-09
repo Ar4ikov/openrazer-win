@@ -311,6 +311,11 @@ DeviceManager(direct=True)
 `--install --silent [--dir PATH]`, `--repair --silent`,
 `--uninstall --silent [--remove-settings | --remove-all-data]`.
 
+Командная строка, `openrazer-win.exe`, ставится рядом со Studio. Терминал находит её по имени
+`openrazer-win`, только если при установке отмечен пункт *Командная строка в PATH*, а по
+умолчанию он выключен. Иначе вызывайте её по полному пути, `"%LOCALAPPDATA%\Programs\OpenRazer Studio\openrazer-win.exe"`,
+или запустите установщик ещё раз и отметьте этот пункт; после этого откройте новое окно терминала.
+
 <p align="center"><img src="docs/images/studio-setup.png" alt="Установщик" width="560"></p>
 
 ### Классическая панель управления

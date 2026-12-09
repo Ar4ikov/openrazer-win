@@ -299,6 +299,10 @@ DeviceManager(direct=True)
 并在改动你的设置之前先询问。供脚本使用：`--install --silent [--dir PATH]`、
 `--repair --silent`、`--uninstall --silent [--remove-settings | --remove-all-data]`。
 
+命令行程序 `openrazer-win.exe` 安装在 Studio 旁边。只有安装时勾选了 *PATH 中的命令行*，
+终端才能直接用 `openrazer-win` 找到它，而该选项默认不勾选。否则请用完整路径调用：
+`"%LOCALAPPDATA%\Programs\OpenRazer Studio\openrazer-win.exe"`，或者再次运行安装程序并勾选该选项，之后打开一个新的终端窗口。
+
 <p align="center"><img src="docs/images/studio-setup.png" alt="安装程序" width="560"></p>
 
 ### 经典控制面板

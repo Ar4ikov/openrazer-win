@@ -306,6 +306,11 @@ its shortcuts, its sign-in entry and its Apps & features entry, and asks before 
 settings. For scripts: `--install --silent [--dir PATH]`, `--repair --silent`,
 `--uninstall --silent [--remove-settings | --remove-all-data]`.
 
+The command line, `openrazer-win.exe`, is installed beside Studio. A terminal finds it as
+`openrazer-win` only if *Command line in PATH* was ticked during setup; the option starts off.
+Otherwise call it by its full path, `"%LOCALAPPDATA%\Programs\OpenRazer Studio\openrazer-win.exe"`, or run the
+installer again and tick the option; open a new terminal afterwards.
+
 <p align="center"><img src="docs/images/studio-setup.png" alt="The installer" width="560"></p>
 
 ### Classic control panel
