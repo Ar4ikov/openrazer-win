@@ -700,10 +700,10 @@ pub fn device_keys(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Sna
             }
             if buttons {
                 widgets::help(ui, t("A single key or shortcut is held for as long as the button is; a longer macro plays once per press."));
-                widgets::help(ui, t("Windows does not say which mouse a button came from: while this mouse is connected, what its buttons do applies to the side buttons of every mouse."));
+                widgets::help(ui, t("Windows lets a program stop a click or learn which mouse made it, not both: while this mouse is connected, what its buttons do applies to the side buttons of every mouse."));
                 if device.name.contains("Naga") {
                     // Issue #42: the Naga 2014's twelve were looked for here.
-                    widgets::help(ui, t("The buttons on its side type 1, 2, 3 and on, like the keys above the letters, and Windows does not say which device a key came from either: they cannot be given other jobs here without the keyboard's keys getting them too."));
+                    widgets::help(ui, t("The buttons on its side type 1, 2, 3 and on, like the keys above the letters. Windows lets a program stop a key or learn which device sent it, not both: a job given to these buttons would reach the keyboard's keys too, or come on top of the number they type."));
                 }
             }
         },

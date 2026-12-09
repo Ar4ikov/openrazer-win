@@ -6,6 +6,15 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The *Buttons* tab and the README say more exactly why a button press can't
+  be traced to its device.** They used to say Windows doesn't tell which mouse
+  or keyboard a press came from. It does, through Raw Input, but only to
+  programs that can't stop the press; the hook that can stop it isn't told. The
+  outcome is unchanged: a mouse's bindings still reach every mouse, and a Naga's
+  side keys still type their numbers (issue #42).
+
 ## [1.7.5] - 2026-12-07
 
 ### Fixed

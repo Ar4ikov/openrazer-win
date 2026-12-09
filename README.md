@@ -181,8 +181,9 @@ openrazer-win macro clear MOUSE4 -d deathadder                 # back again
 
 Most of Razer's mice have no command for what a button does; Synapse reassigns them on the PC
 too. The daemon does it with a low-level mouse hook, installed only while a connected mouse has a
-side button reassigned. Windows does not say which mouse a button came from, so while that mouse is
-connected its bindings apply to the side buttons of every mouse.
+side button reassigned. The hook can stop a click but is not told which mouse made it: Windows
+names the mouse only to programs that cannot stop the click. So while that mouse is connected its
+bindings apply to the side buttons of every mouse.
 
 The bindings, a keyboard's macro keys' as well, belong to the profile in use: switching profiles
 switches them, and a new profile starts with none.
@@ -519,8 +520,8 @@ openrazer-win snaptap allow add game.exe  # work only in the programs listed
 > you from official matches, and tournaments or other platforms may go further. Turn it off in those
 > games. It does nothing in games running as administrator, and it may not work in every game.**
 
-- It applies to every keyboard, as Windows does not say which one a key came from, and only while
-  the daemon runs. Keys are matched by position, whatever the layout.
+- It applies to every keyboard, as the hook that changes keys is not told which keyboard pressed
+  them, and only while the daemon runs. Keys are matched by position, whatever the layout.
 - It pauses for the programs on the deny list, which starts with `cs2.exe`, for any program not on
   the allow list if that has anything on it, and when the program in front cannot be named.
 - It stands aside while Alt or a Windows key is held, so shortcuts stay shortcuts. Ctrl does not
