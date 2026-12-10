@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.8.0] - 2026-12-10
 
 ### Added
 
@@ -12,8 +12,8 @@ uses [semantic versioning](https://semver.org/).
   groups as headings over thin lines, as Linear's settings are; *Cards* puts
   each group in a box with its buttons in a strip along the bottom, as
   Vercel's are. Switch between them at the top of *Settings*; the *Vote*
-  button there opens the poll in the project's Discussions. Every page follows
-  the choice.
+  button there opens the poll in the project's Discussions ([#62](https://github.com/Ar4ikov/openrazer-win/discussions/62)).
+  Every page follows the choice.
 
 - **Experimental: Studio can show a mouse's DPI and profile changes on
   screen.** When the DPI button changes the DPI (and the clutch too, if the
@@ -26,7 +26,7 @@ uses [semantic versioning](https://semver.org/).
   active profile, so its hint can be up to two seconds late. A report that
   only repeats the DPI the mouse already had, as when a wireless mouse wakes,
   shows nothing. It is off by default: turn it on under *Settings › Experimental*.
-  Tested on the emulator only, not on a real mouse (issue #60).
+  Tested on the emulator only, not on a real mouse ([#60](https://github.com/Ar4ikov/openrazer-win/issues/60)).
 
 ### Changed
 
@@ -53,7 +53,7 @@ uses [semantic versioning](https://semver.org/).
   or keyboard a press came from. It does, through Raw Input, but only to
   programs that can't stop the press; the hook that can stop it isn't told. The
   outcome is unchanged: a mouse's bindings still reach every mouse, and a Naga's
-  side keys still type their numbers (issue #42).
+  side keys still type their numbers ([#42](https://github.com/Ar4ikov/openrazer-win/issues/42)).
 
 ### Fixed
 
@@ -64,7 +64,7 @@ uses [semantic versioning](https://semver.org/).
   transfer now drops the handle and opens a fresh one, and when the daemon
   notices that the PC was asleep, it sets each device up again, as if just
   plugged in: lighting, driver mode, poll rate and the keys it handles
-  (issue #60).
+  ([#60](https://github.com/Ar4ikov/openrazer-win/issues/60)).
 
 - **A device that another program is also talking to says so.** When OpenRGB
   drives a mouse with its own Razer support, its lighting frames land in the
@@ -72,7 +72,7 @@ uses [semantic versioning](https://semver.org/).
   not match request". The error now says that another program is most likely
   talking to the device and names the usual ones, and the daemon's log says
   it too, once every ten minutes at most; before, the log had nothing
-  (issue #59).
+  ([#59](https://github.com/Ar4ikov/openrazer-win/issues/59)).
 
 ## [1.7.5] - 2026-12-07
 
