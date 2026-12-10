@@ -17,7 +17,7 @@
 [Discussions](https://github.com/Ar4ikov/openrazer-win/discussions) ·
 [Upstream OpenRazer](https://github.com/openrazer/openrazer)
 
-[![Discussions are open: questions, ideas, your setups](https://img.shields.io/badge/Discussions%20are%20open-questions%2C%20ideas%2C%20your%20setups-44D62C?style=for-the-badge&logo=github&logoColor=white&labelColor=1B1D20)](https://github.com/Ar4ikov/openrazer-win/discussions)
+<a href="https://github.com/Ar4ikov/openrazer-win/discussions"><img src="docs/images/discussions-banner.svg" alt="Discussions are open: ask a question, share an idea, show off your setup" width="860"></a>
 
 </div>
 

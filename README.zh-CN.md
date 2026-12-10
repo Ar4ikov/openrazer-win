@@ -17,7 +17,7 @@
 [讨论区](https://github.com/Ar4ikov/openrazer-win/discussions) ·
 [上游 OpenRazer](https://github.com/openrazer/openrazer)
 
-[![讨论区已开放：提问、想法、你的桌面](https://img.shields.io/badge/%E8%AE%A8%E8%AE%BA%E5%8C%BA%E5%B7%B2%E5%BC%80%E6%94%BE-%E6%8F%90%E9%97%AE%E3%80%81%E6%83%B3%E6%B3%95%E3%80%81%E4%BD%A0%E7%9A%84%E6%A1%8C%E9%9D%A2-44D62C?style=for-the-badge&logo=github&logoColor=white&labelColor=1B1D20)](https://github.com/Ar4ikov/openrazer-win/discussions)
+<a href="https://github.com/Ar4ikov/openrazer-win/discussions"><img src="docs/images/discussions-banner.zh-CN.svg" alt="讨论区已开放：提问、分享想法，或者展示你的桌面布置" width="860"></a>
 
 </div>
 

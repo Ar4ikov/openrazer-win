@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="150" viewBox="0 0 860 150" role="img" aria-labelledby="title" lang="zh-CN">
+  <title id="title">讨论区已开放. 提问、分享想法，或者展示你的桌面布置。 中文、英文、俄文都可以。</title>
+  <!-- The card: Studio's page background, its border colour, its corner radius doubled. -->
+  <rect x="0.5" y="0.5" width="859" height="149" rx="14" fill="#131416" stroke="#2A2D32"/>
+
+  <!-- Two speech bubbles on a tile: the dim one behind, the green one in front with three dots. -->
+  <rect x="40" y="43" width="64" height="64" rx="14" fill="#1B1D20" stroke="#2A2D32"/>
+  <path d="M72 55 H86 Q92 55 92 61 V67 Q92 73 86 73 V78 L81 73 H72 Q66 73 66 67 V61 Q66 55 72 55 Z" fill="none" stroke="#2E8F1E" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M58 65 H74 Q80 65 80 71 V80 Q80 86 74 86 H64 L57 93 V86 H58 Q52 86 52 80 V71 Q52 65 58 65 Z" fill="#1B1D20" stroke="#44D62C" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="60" cy="75.5" r="1.9" fill="#44D62C"/>
+  <circle cx="66" cy="75.5" r="1.9" fill="#44D62C"/>
+  <circle cx="72" cy="75.5" r="1.9" fill="#44D62C"/>
+
+  <g font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+    <!-- What it is, in a small green pill, and whose. -->
+    <rect x="128" y="26" width="36" height="20" rx="10" fill="#1A2B17"/>
+    <text x="146.0" y="40" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="1.2" fill="#44D62C">新</text>
+    <text x="174" y="40" font-size="12.5" fill="#6F757D">OpenRazer for Windows</text>
+
+    <text x="128" y="77" font-size="28" font-weight="700" fill="#ECEDEF">讨论区已开放</text>
+    <text x="128" y="104" font-size="15" fill="#A4A9B0">提问、分享想法，或者展示你的桌面布置。</text>
+    <text x="128" y="126" font-size="13" fill="#6F757D">中文、英文、俄文都可以。</text>
+
+    <!-- The call to action, as Studio draws a primary button, but round. -->
+    <rect x="626" y="53" width="194" height="44" rx="22" fill="#44D62C"/>
+    <text x="723" y="80.5" text-anchor="middle" font-size="15" font-weight="700" fill="#071405">加入讨论  →</text>
+  </g>
+</svg>
