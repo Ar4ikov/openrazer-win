@@ -10,7 +10,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/downloads/)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-green)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/openrazer-win)](https://pypi.org/project/openrazer-win/)
-[![Devices: 277](https://img.shields.io/badge/devices-277-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
+[![Devices: 295](https://img.shields.io/badge/devices-295-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
 
 [Documentation](https://ar4ikov.github.io/openrazer-win/) ·
 [Supported devices](https://ar4ikov.github.io/openrazer-win/#devices) ·
@@ -512,7 +512,7 @@ a UAC prompt. It downloads libusb-win32 1.4.0.2 from its GitHub release, checks 
 a pinned hash, and filters these two mice only; the mouse keeps working as a mouse.
 `openrazer-win driver remove` takes it off again.
 
-175 have addressable matrices; 98 report battery level. The full searchable list is
+175 have addressable matrices; 99 report battery level. The full searchable list is
 [on the documentation site](https://ar4ikov.github.io/openrazer-win/#devices), or run
 `openrazer-win supported`.
 
@@ -698,8 +698,6 @@ one-byte selector picks the effect. Reading state back from a Kraken is not supp
 collects that from unsolicited HID input reports -- so the daemon serves those values from its
 persistence file, as upstream's daemon does for devices that cannot report.
 
-**Not ported:** macro recording and playback, which upstream implements on Linux input events.
-
 ## Troubleshooting
 
 Start with:
@@ -734,9 +732,9 @@ git clone https://github.com/Ar4ikov/openrazer-win
 cd openrazer-win
 pip install -e ".[dev]"
 
-pytest                              # 418 tests, no hardware needed
+pytest                              # no hardware needed
 ruff check .
-python tools/simulate_devices.py    # every capability of all 286 USB devices
+python tools/simulate_devices.py    # every capability of all 294 USB devices
 ```
 
 OpenRazer Studio and its installer are a Rust workspace in `studio/` — `core` (the daemon's

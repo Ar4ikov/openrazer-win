@@ -10,7 +10,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/downloads/)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-green)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/openrazer-win)](https://pypi.org/project/openrazer-win/)
-[![Devices: 277](https://img.shields.io/badge/devices-277-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
+[![Devices: 295](https://img.shields.io/badge/devices-295-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
 
 [文档](https://ar4ikov.github.io/openrazer-win/) ·
 [支持的设备](https://ar4ikov.github.io/openrazer-win/#devices) ·
@@ -465,7 +465,7 @@ Windows 把每个接口暴露为独立的 HID 集合，因此移植版会打开�
 安装 libusb-win32 过滤驱动：从 GitHub 下载 libusb-win32 1.4.0.2，按预先固定的哈希校验每个文件，
 并且只作用于这两款鼠标，鼠标仍可正常使用。`openrazer-win driver remove` 可将其移除。
 
-其中 175 个具有可寻址矩阵；98 个可报告电量。完整的可搜索列表在
+其中 175 个具有可寻址矩阵；99 个可报告电量。完整的可搜索列表在
 [文档站点](https://ar4ikov.github.io/openrazer-win/#devices)，或运行
 `openrazer-win supported`。
 
@@ -651,8 +651,6 @@ Kraken 系列耳机也通过自己的协议得到支持：它们不使用 90 字
 内核是从未经请求的 HID 输入报告收集这些的——因此后台服务从其持久化文件中
 提供这些值，正如上游后台服务对无法报告状态的设备所做的那样。
 
-**未移植：** 宏录制与回放，上游在 Linux 上基于输入事件实现。
-
 ## 故障排查
 
 从这里开始：
@@ -686,9 +684,9 @@ git clone https://github.com/Ar4ikov/openrazer-win
 cd openrazer-win
 pip install -e ".[dev]"
 
-pytest                              # 418 项测试，无需硬件
+pytest                              # 无需硬件
 ruff check .
-python tools/simulate_devices.py    # 全部 286 个 USB 设备的每一项能力
+python tools/simulate_devices.py    # 全部 294 个 USB 设备的每一项能力
 ```
 
 OpenRazer Studio 及其安装程序是 `studio/` 下的一个 Rust 工作区——

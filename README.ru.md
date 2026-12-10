@@ -10,7 +10,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/downloads/)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-green)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/openrazer-win)](https://pypi.org/project/openrazer-win/)
-[![Devices: 277](https://img.shields.io/badge/devices-277-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
+[![Devices: 295](https://img.shields.io/badge/devices-295-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
 
 [Документация](https://ar4ikov.github.io/openrazer-win/) ·
 [Поддерживаемые устройства](https://ar4ikov.github.io/openrazer-win/#devices) ·
@@ -523,7 +523,7 @@ libusb-win32. Он скачивает libusb-win32 1.4.0.2 с GitHub, сверя
 записанным хешем и встаёт только на эти две мыши; мышь продолжает работать как мышь.
 `openrazer-win driver remove` снимает его.
 
-У 175 есть адресуемая матрица, 98 сообщают заряд батареи. Полный список с поиском есть
+У 175 есть адресуемая матрица, 99 сообщают заряд батареи. Полный список с поиском есть
 [на сайте документации](https://ar4ikov.github.io/openrazer-win/#devices), или выполните
 `openrazer-win supported`.
 
@@ -716,9 +716,6 @@ openrazer-win headset sleep 30         # 0 (никогда), 5, 15, 30, 45 ил�
 значения из своего файла состояния, как демон апстрима делает для устройств, которые не умеют сообщать
 о себе.
 
-**Не перенесены:** запись и воспроизведение макросов, которые в апстриме построены на событиях ввода
-Linux.
-
 ## Решение проблем
 
 Начните с этого:
@@ -753,9 +750,9 @@ git clone https://github.com/Ar4ikov/openrazer-win
 cd openrazer-win
 pip install -e ".[dev]"
 
-pytest                              # 418 тестов, железо не нужно
+pytest                              # железо не нужно
 ruff check .
-python tools/simulate_devices.py    # все возможности всех 286 USB-устройств
+python tools/simulate_devices.py    # все возможности всех 294 USB-устройств
 ```
 
 OpenRazer Studio и её установщик — рабочее пространство Rust в `studio/`: `core` (протокол демона,
