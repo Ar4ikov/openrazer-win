@@ -48,7 +48,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
     let serial = device.serial.clone();
     let heading = tf("{} · on the mouse", &[&title(device, snap)]);
     let Some(onboard) = snap.details.get(&serial).and_then(|d| d.onboard.clone()) else {
-        widgets::panel(ui, &heading, |ui| ui.label(widgets::dim(t("Reading the buttons from the mouse…"))));
+        widgets::group(ui, &heading, |g| g.intro(t("Reading the buttons from the mouse…")));
         return;
     };
     let profile = onboard["profile"].as_i64().unwrap_or(1);
@@ -62,13 +62,14 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
     let buttons: Vec<Value> = onboard["buttons"].as_array().cloned().unwrap_or_default();
 
     let mut outcome: Outcome = None;
-    widgets::panel_with(
+    widgets::headed_group(
         ui,
         &heading,
         |ui| {
             widgets::badge(ui, t("Saved in the mouse"), ACCENT).on_hover_text(t("These work on any computer, with nothing running."));
         },
-        |ui| {
+        |g| {
+            let ui = &mut *g.ui;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = theme::GAP;
                 widgets::stacked(ui, t("Profile"), |ui| {
@@ -104,18 +105,25 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
                     }
                 });
             });
-            ui.add_space(theme::SPACING);
             // Side by side when there is room, so the editor is on screen the
             // moment a button is picked; one above the other when not.
-            widgets::columns(ui, 0.55, 760.0, |ui, column| {
-                if column == 0 {
-                    button_list(app, ui, &serial, profile, layer, &onboard);
-                } else {
-                    outcome = editor(app, ui, &serial, &buttons);
-                }
+            g.custom(|ui| {
+                widgets::columns(ui, 0.55, 760.0, |ui, column| {
+                    if column == 0 {
+                        button_list(app, ui, &serial, profile, layer, &onboard);
+                    } else {
+                        outcome = editor(app, ui, &serial, &buttons);
+                    }
+                });
             });
-            ui.add_space(theme::SPACING);
-            ui.horizontal(|ui| {
+            // Commands for the whole profile: the strip along the bottom.
+            g.footer(t("A backup holds one profile, both layers."), |ui| {
+                if ui.add(Button::secondary(t("Restore from file…")).icon(icon::FOLDER).small()).clicked() {
+                    if let Some(path) = rfd::FileDialog::new().set_title(t("Restore buttons from a backup")).add_filter(t("Button backup"), &["json"]).pick_file() {
+                        app.device_ui.onboard_edit = None;
+                        app.send(Command::ButtonsRestore { serial: serial.clone(), path });
+                    }
+                }
                 if ui.add(Button::secondary(t("Back up profile…")).icon(icon::SAVE).small()).clicked() {
                     if let Some(path) = rfd::FileDialog::new()
                         .set_title(t("Back up this profile's buttons"))
@@ -126,13 +134,6 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
                         app.send(Command::ButtonsBackup { serial: serial.clone(), profile, path });
                     }
                 }
-                if ui.add(Button::secondary(t("Restore from file…")).icon(icon::FOLDER).small()).clicked() {
-                    if let Some(path) = rfd::FileDialog::new().set_title(t("Restore buttons from a backup")).add_filter(t("Button backup"), &["json"]).pick_file() {
-                        app.device_ui.onboard_edit = None;
-                        app.send(Command::ButtonsRestore { serial: serial.clone(), path });
-                    }
-                }
-                ui.label(widgets::faint(t("A backup holds one profile, both layers.")));
             });
         },
     );

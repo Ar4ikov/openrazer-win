@@ -7,7 +7,7 @@ use crate::settings::AppRule;
 use crate::worker::{Command, Device, Snapshot, Then};
 use egui::{vec2, Align, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke};
 use openrazer_studio_core::theme::{self, icon, ACCENT, BORDER, SURFACE_HI, TEXT, TEXT_DIM, TEXT_FAINT};
-use openrazer_studio_core::widgets::{self, Button, IconButton};
+use openrazer_studio_core::widgets::{self, Button, Group, IconButton};
 use openrazer_studio_core::{t, tf};
 use serde_json::json;
 
@@ -97,10 +97,10 @@ fn scroll_mode_labels(modes: &[i64]) -> Vec<(i64, String)> {
 }
 
 /// How strong acceleration or Smart Reel is: five steps, as in Synapse.
-fn wheel_level(ui: &mut egui::Ui, label: &str, help: &str, level: &mut i64) -> bool {
+fn wheel_level(g: &mut Group, label: &str, help: &str, level: &mut i64) -> bool {
     let steps: Vec<(i64, String)> = (0..5).map(|step| (step, (step + 1).to_string())).collect();
     let mut changed = false;
-    widgets::row(ui, label, help, |ui| {
+    g.field(label, help, |ui| {
         changed = widgets::segmented(ui, &steps, level);
     });
     changed
@@ -110,10 +110,10 @@ fn wheel_level(ui: &mut egui::Ui, label: &str, help: &str, level: &mut i64) -> b
 fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut super::edit::DeviceEdit, send: &mut Vec<Command>) {
     let modes: Vec<i64> = caps["scroll_modes"].as_array().map(|m| m.iter().filter_map(serde_json::Value::as_i64).collect()).unwrap_or_else(|| vec![0, 1]);
     let call = |method: &str, value: serde_json::Value| Command::Call { serial: serial.to_string(), method: method.into(), args: vec![value], zone: None, then: Then::Performance };
-    widgets::panel(ui, t("Scroll wheel"), |ui| {
+    widgets::group(ui, t("Scroll wheel"), |g| {
         let labels = scroll_mode_labels(&modes);
         let mode = edit.scroll_mode.unwrap_or(-1);
-        widgets::row(ui, t("Scrolling"), t("Tactile scrolls in steps you can feel. Free spin lets the wheel run on by itself."), |ui| {
+        g.field(t("Scrolling"), t("Tactile scrolls in steps you can feel. Free spin lets the wheel run on by itself."), |ui| {
             // A list, as "Free spin" and the steps do not fit side by side in every language.
             let shown = labels.iter().find(|(m, _)| *m == mode).map_or("—".to_string(), |(_, label)| label.clone());
             let mut picked = None;
@@ -132,37 +132,51 @@ fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit:
         let mut wheel = edit.wheel.filter(|_| caps["scroll_wheel"].is_object());
         if caps["scroll_acceleration"] == true {
             let mut on = edit.scroll_acceleration.unwrap_or(false);
-            if widgets::toggle_row(ui, t("Scroll acceleration"), t("The faster you turn the wheel, the further the page moves."), &mut on) {
+            if g.switch(t("Scroll acceleration"), t("The faster you turn the wheel, the further the page moves."), &mut on) {
                 edit.scroll_acceleration = Some(on);
                 send.push(call("set_scroll_acceleration", json!(on)));
             }
             if let Some(wheel) = wheel.as_mut().filter(|_| on) {
-                if wheel_level(ui, t("Acceleration strength"), t("1 adds the least, 5 the most."), &mut wheel.acceleration) {
+                if wheel_level(g, t("Acceleration strength"), t("1 adds the least, 5 the most."), &mut wheel.acceleration) {
                     send.push(call("set_scroll_acceleration_level", json!(wheel.acceleration)));
                 }
             }
         }
         if caps["scroll_smart_reel"] == true {
             let mut on = edit.smart_reel.unwrap_or(false);
-            if widgets::toggle_row(ui, t("Smart Reel"), t("A hard flick switches the wheel to free spin, and it goes back to tactile when it slows down."), &mut on) {
+            if g.switch(t("Smart Reel"), t("A hard flick switches the wheel to free spin, and it goes back to tactile when it slows down."), &mut on) {
                 edit.smart_reel = Some(on);
                 send.push(call("set_scroll_smart_reel", json!(on)));
             }
             if let Some(wheel) = wheel.as_mut().filter(|_| on) {
-                if wheel_level(ui, t("Smart Reel sensitivity"), t("1 is the least sensitive, 5 the most."), &mut wheel.smart_reel) {
+                if wheel_level(g, t("Smart Reel sensitivity"), t("1 is the least sensitive, 5 the most."), &mut wheel.smart_reel) {
                     send.push(call("set_scroll_smart_reel_level", json!(wheel.smart_reel)));
                 }
             }
         }
         if let Some(wheel) = wheel.as_mut().filter(|_| labels.len() > 1) {
-            widgets::divider(ui);
-            widgets::row(ui, t("Mode button"), t("The button under the wheel switches between the modes turned on here."), |_| {});
+            // A heading and its switches: the modes are rows of their own.
+            g.custom(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(RichText::new(t("Mode button")).size(14.0).color(TEXT));
+                    widgets::help(ui, t("The button under the wheel switches between the modes turned on here."));
+                });
+            });
             for (mode, label) in &labels {
                 let Some(slot) = usize::try_from(*mode).ok().filter(|&i| i < wheel.cycled.len()) else { continue };
                 let mut on = wheel.cycled[slot];
                 // One is always left for the button to switch to.
                 let last = on && wheel.modes().len() == 1;
-                let changed = ui.add_enabled_ui(!last, |ui| widgets::toggle_row(ui, label, "", &mut on)).inner;
+                let changed = g.ui.add_enabled_ui(!last, |ui| {
+                    ui.horizontal(|ui| {
+                        // Under the heading they belong to.
+                        ui.add_space(theme::GAP);
+                        widgets::toggle_row(ui, label, "", &mut on)
+                    })
+                    .inner
+                })
+                .inner;
                 if changed {
                     wheel.cycled[slot] = on;
                     send.push(call("set_scroll_cycled_modes", json!(wheel.modes())));
@@ -188,23 +202,22 @@ fn sensor(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut 
     };
     let call = |method: &str, args: Vec<serde_json::Value>| Command::Call { serial: serial.to_string(), method: method.into(), args, zone: None, then: Then::Performance };
     let before = sensor;
-    widgets::panel(ui, t("Sensor"), |ui| {
+    widgets::group(ui, t("Sensor"), |g| {
         let mut degrees = sensor.rotation as f64;
-        widgets::row(ui, t("Rotation"), t("Turns the pointer's movement, for a mouse held at an angle. 0° is straight."), |ui| {
+        g.field(t("Rotation"), t("Turns the pointer's movement, for a mouse held at an angle. 0° is straight."), |ui| {
             if widgets::slider_field(ui, ("rotation", serial), &mut degrees, range("rotation", [-44.0, 44.0]), 1.0, 0, "°", 88.0) {
                 sensor.rotation = degrees.round() as i64;
             }
         });
-        widgets::divider(ui);
-        widgets::toggle_row(ui, t("Asymmetric cut-off"), t("A distance each for lifting the mouse and for putting it down."), &mut sensor.asymmetric);
+        g.switch(t("Asymmetric cut-off"), t("A distance each for lifting the mouse and for putting it down."), &mut sensor.asymmetric);
         if sensor.asymmetric {
             let (mut lift_off, mut landing) = (sensor.lift_off as f64, sensor.landing as f64);
-            widgets::row(ui, t("Lift-off distance"), t("Lifted above this, the mouse stops tracking."), |ui| {
+            g.field(t("Lift-off distance"), t("Lifted above this, the mouse stops tracking."), |ui| {
                 if widgets::slider_field(ui, ("lift-off", serial), &mut lift_off, range("lift_off", [2.0, 26.0]), 1.0, 0, "", 88.0) {
                     sensor.set_lift_off(lift_off.round() as i64);
                 }
             });
-            widgets::row(ui, t("Landing distance"), t("Put down below this, it tracks again. Always below the lift-off distance."), |ui| {
+            g.field(t("Landing distance"), t("Put down below this, it tracks again. Always below the lift-off distance."), |ui| {
                 if widgets::slider_field(ui, ("landing", serial), &mut landing, range("landing", [1.0, 25.0]), 1.0, 0, "", 88.0) {
                     sensor.set_landing(landing.round() as i64);
                 }
@@ -212,7 +225,7 @@ fn sensor(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut 
         } else {
             let range = range("distance", [1.0, 3.0]);
             let distances: Vec<(i64, String)> = (*range.start() as i64..=*range.end() as i64).map(|mm| (mm, tf("{} mm", &[&mm]))).collect();
-            widgets::row(ui, t("Lift-off distance"), t("Lifted above this, the mouse stops tracking."), |ui| {
+            g.field(t("Lift-off distance"), t("Lifted above this, the mouse stops tracking."), |ui| {
                 widgets::segmented(ui, &distances, &mut sensor.distance);
             });
         }
@@ -299,25 +312,36 @@ pub fn page(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
     if app.device_ui.tab == Tab::Lighting {
         return super::lighting::page(app, ui, snap, &device);
     }
-    scroll(ui, "device-tab", |ui| match app.device_ui.tab {
-        Tab::Performance => {
-            performance(app, ui, &device, snap);
-            super::snaptap::panel(app, ui, &device, snap);
-        }
-        Tab::Sound => super::audio::page(app, ui, &device, snap),
-        Tab::Power => power(app, ui, &device, snap),
-        Tab::Profiles => profiles(app, ui, &device, snap),
-        Tab::Keys => {
-            if snap.details.get(&device.serial).and_then(|d| d.caps.as_ref()).is_some_and(|c| c["onboard_buttons"] == true) {
-                super::onboard::panel(app, ui, &device, snap);
-                ui.add_space(theme::GAP);
+    scroll(ui, "device-tab", |ui| {
+        match app.device_ui.tab {
+            Tab::Performance => performance(app, ui, &device, snap),
+            Tab::Sound => super::audio::page(app, ui, &device, snap),
+            Tab::Power => power(app, ui, &device, snap),
+            Tab::Profiles => profiles(app, ui, &device, snap),
+            Tab::Keys => {
+                if snap.details.get(&device.serial).and_then(|d| d.caps.as_ref()).is_some_and(|c| c["onboard_buttons"] == true) {
+                    super::onboard::panel(app, ui, &device, snap);
+                }
+                super::macros::device_keys(app, ui, &device, snap);
             }
-            super::macros::device_keys(app, ui, &device, snap);
+            Tab::About => about(app, ui, &device, snap),
+            Tab::Lighting => {}
         }
-        Tab::About => about(app, ui, &device, snap),
-        Tab::Lighting => {}
     });
     link_app_dialog(app, ui);
+}
+
+/// The groups of a tab: side by side when `two`, else one column as wide as
+/// Settings reads, so that a switch is not the window's width from its name.
+pub fn tab_columns(ui: &mut egui::Ui, two: bool, split: f32, mut column: impl FnMut(&mut egui::Ui, usize)) {
+    if two {
+        widgets::columns(ui, split, TWO_COLUMNS, column);
+    } else {
+        widgets::reading_column(ui, |ui| {
+            column(ui, 0);
+            column(ui, 1);
+        });
+    }
 }
 
 /// The device's picture, name and state, and the profile picker on the right.
@@ -373,7 +397,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.allocate_ui_with_layout(vec2(220.0, 60.0), Layout::top_down(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
-                    widgets::section_title(ui, t("Profile"));
+                    ui.label(RichText::new(t("Profile")).size(12.5).color(TEXT_DIM));
                     profile_switcher(app, ui, device, snap);
                 });
             });
@@ -393,19 +417,27 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
     let edit = app.edits.entry(serial.clone()).or_default();
     let has_dpi = caps["dpi"] == true;
     let has_side = caps["dpi_stages"] == true && edit.stages.is_some() || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object();
+    let snaptap = super::snaptap::shown_on(device);
     if !has_dpi && !has_side {
-        return; // a keyboard here only for Snap Tap, below
+        // A keyboard here only for Snap Tap.
+        if snaptap {
+            widgets::reading_column(ui, |ui| super::snaptap::panel(app, ui, device, snap));
+        }
+        return;
     }
 
     let two = has_dpi && has_side;
-    widgets::columns(ui, if two { 0.56 } else { 1.0 }, if two { TWO_COLUMNS } else { f32::INFINITY }, |ui, column| {
+    // A keyboard's Snap Tap goes under its own settings, in the one column.
+    let mut snaptap_here = false;
+    tab_columns(ui, two, 0.56, |ui, column| {
         let side = has_side && if two { column == 1 } else { column == 0 };
         // A mouse with a few fixed steps (the DeathAdder 3.5G) gets just those.
         let choices: Vec<i64> = caps["dpi_choices"].as_array().map(|c| c.iter().filter_map(serde_json::Value::as_i64).collect()).unwrap_or_default();
         if column == 0 && has_dpi && !choices.is_empty() {
-            widgets::panel(ui, t("Sensitivity"), |ui| {
+            widgets::group(ui, t("Sensitivity"), |g| {
+                g.intro(t("This mouse has these settings only."));
                 let current = edit.dpi.map(|(x, _)| x);
-                widgets::row(ui, t("Sensitivity"), t("This mouse has these settings only."), |ui| {
+                g.custom(|ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                         for choice in &choices {
@@ -420,24 +452,22 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                 });
             });
         } else if column == 0 && has_dpi {
-            widgets::panel(ui, t("Sensitivity"), |ui| {
+            widgets::group(ui, t("Sensitivity"), |g| {
                 let (x, y) = edit.dpi.unwrap_or((800, 800));
                 let (mut fx, mut fy) = (x as f64, y as f64);
                 let mut changed = false;
-                widgets::row(ui, t("Sensitivity"), t("Dots per inch: the higher, the further the pointer goes."), |ui| {
+                g.field(t("Sensitivity"), t("Dots per inch: the higher, the further the pointer goes."), |ui| {
                     changed |= widgets::slider_field(ui, ("dpi-x", &serial), &mut fx, 100.0..=max_dpi as f64, 50.0, 0, "DPI", 104.0);
                 });
-                widgets::divider(ui);
                 let mut separate = !edit.dpi_linked;
-                if widgets::toggle_row(ui, t("Separate X and Y"), t("Set the vertical sensitivity on its own."), &mut separate) {
+                if g.switch(t("Separate X and Y"), t("Set the vertical sensitivity on its own."), &mut separate) {
                     edit.dpi_linked = !separate;
                     if !separate {
                         fy = fx;
                         changed = true;
                     }
                 }
-                widgets::divider(ui);
-                widgets::row(ui, t("Vertical"), "", |ui| {
+                g.field(t("Vertical"), "", |ui| {
                     ui.add_enabled_ui(!edit.dpi_linked, |ui| {
                         let mut shown = if edit.dpi_linked { fx } else { fy };
                         if widgets::slider_field(ui, ("dpi-y", &serial), &mut shown, 100.0..=max_dpi as f64, 50.0, 0, "DPI", 104.0) {
@@ -446,9 +476,9 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                         }
                     });
                 });
-                widgets::divider(ui);
-                widgets::row(ui, t("Presets"), "", |ui| {
-                    ui.horizontal_wrapped(|ui| {
+                g.field(t("Presets"), "", |ui| {
+                    // In reading order, whichever way the row lays out its control.
+                    ui.with_layout(Layout::left_to_right(Align::Center).with_main_wrap(true), |ui| {
                         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                         for preset in DPI_PRESETS.iter().filter(|p| **p <= max_dpi) {
                             if ui.add(Button::secondary(&preset.to_string()).small().min_width(58.0)).clicked() {
@@ -479,62 +509,63 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                     let mut apply = false;
                     let mut add = false;
                     let can_add = stages.len() < 5;
-                    widgets::panel_with(
+                    widgets::headed_group(
                         ui,
                         t("Sensitivity stages"),
                         |ui| {
                             add = ui.add(Button::ghost(t("Add a stage")).icon(icon::ADD).small().enabled(can_add)).clicked();
                         },
-                        |ui| {
-                            widgets::help(ui, t("What the DPI button on the mouse steps through. Click a stage to use it now."));
-                            ui.add_space(2.0);
+                        |g| {
+                            g.intro(t("What the DPI button on the mouse steps through. Click a stage to use it now."));
                             let mut remove = None;
                             let total = stages.len();
-                            ui.spacing_mut().item_spacing.y = 6.0;
-                            for (i, stage) in stages.iter_mut().enumerate() {
-                                let number = i as i64 + 1;
-                                let (row, _) = widgets::list_row(ui, active == number, 44.0, |ui| {
-                                    ui.label(RichText::new(tf("Stage {}", &[&number])).font(theme::bold(13.5)).color(TEXT));
-                                    if active == number {
-                                        widgets::badge(ui, t("In use"), ACCENT);
-                                    }
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.spacing_mut().item_spacing.x = 6.0;
-                                        if ui.add(IconButton::new(icon::CLOSE, t("Remove")).danger().enabled(total > 1)).clicked() {
-                                            remove = Some(i);
-                                        }
-                                        let mut v = stage.0 as f64;
-                                        if !edit.dpi_linked {
-                                            let mut vy = stage.1 as f64;
-                                            if widgets::number_field(ui, ("stage-y", &serial, i), &mut vy, 100.0..=max_dpi as f64, 0, "Y", 88.0) {
-                                                stage.1 = vy.round() as i64;
+                            g.custom(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing.y = 6.0;
+                                    for (i, stage) in stages.iter_mut().enumerate() {
+                                        let number = i as i64 + 1;
+                                        let (row, _) = widgets::list_row(ui, active == number, 44.0, |ui| {
+                                            ui.label(RichText::new(tf("Stage {}", &[&number])).font(theme::bold(13.5)).color(TEXT));
+                                            if active == number {
+                                                widgets::badge(ui, t("In use"), ACCENT);
                                             }
+                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                ui.spacing_mut().item_spacing.x = 6.0;
+                                                if ui.add(IconButton::new(icon::CLOSE, t("Remove")).danger().enabled(total > 1)).clicked() {
+                                                    remove = Some(i);
+                                                }
+                                                let mut v = stage.0 as f64;
+                                                if !edit.dpi_linked {
+                                                    let mut vy = stage.1 as f64;
+                                                    if widgets::number_field(ui, ("stage-y", &serial, i), &mut vy, 100.0..=max_dpi as f64, 0, "Y", 88.0) {
+                                                        stage.1 = vy.round() as i64;
+                                                    }
+                                                }
+                                                if widgets::number_field(ui, ("stage-x", &serial, i), &mut v, 100.0..=max_dpi as f64, 0, if edit.dpi_linked { "DPI" } else { "X" }, 96.0) {
+                                                    stage.0 = v.round() as i64;
+                                                }
+                                                if edit.dpi_linked {
+                                                    stage.1 = stage.0;
+                                                }
+                                            });
+                                        });
+                                        if row.clicked() {
+                                            active = number;
+                                            apply = true;
                                         }
-                                        if widgets::number_field(ui, ("stage-x", &serial, i), &mut v, 100.0..=max_dpi as f64, 0, if edit.dpi_linked { "DPI" } else { "X" }, 96.0) {
-                                            stage.0 = v.round() as i64;
-                                        }
-                                        if edit.dpi_linked {
-                                            stage.1 = stage.0;
-                                        }
-                                    });
+                                    }
                                 });
-                                if row.clicked() {
-                                    active = number;
-                                    apply = true;
-                                }
-                            }
+                            });
                             if let Some(i) = remove {
                                 if stages.len() > 1 {
                                     stages.remove(i);
                                     active = active.min(stages.len() as i64);
                                 }
                             }
-                            ui.add_space(6.0);
-                            ui.horizontal(|ui| {
+                            g.footer(t("Sent to the mouse, which keeps them."), |ui| {
                                 if ui.add(Button::primary(t("Apply stages"))).clicked() {
                                     apply = true;
                                 }
-                                ui.label(widgets::faint(t("Sent to the mouse, which keeps them.")));
                             });
                         },
                     );
@@ -550,10 +581,12 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                 }
             }
             if caps["poll_rate"] == true {
-                widgets::panel(ui, t("Polling rate"), |ui| {
+                widgets::group(ui, t("Polling rate"), |g| {
                     let rates: Vec<(i64, String)> = caps["supported_poll_rates"].as_array().map(|r| r.iter().filter_map(|v| v.as_i64()).map(|v| (v, format!("{v} Hz"))).collect()).unwrap_or_default();
                     let mut rate = edit.poll_rate.unwrap_or(0);
-                    widgets::row(ui, t("Polling rate"), t("How often the device reports to the PC. Higher is smoother; on a wireless device it costs battery."), |ui| {
+                    // The group's title names the setting: its help, and the choice under it.
+                    g.intro(t("How often the device reports to the PC. Higher is smoother; on a wireless device it costs battery."));
+                    g.custom(|ui| {
                         // Up to 8000 Hz there are six, which do not fit side by side.
                         let changed = if rates.len() > 4 {
                             let shown = rates.iter().find(|(v, _)| *v == rate).map_or("—".to_string(), |(_, label)| label.clone());
@@ -581,10 +614,10 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
             }
             // A keyboard's own settings: another one goes in as a second row.
             if caps["keyswitch_optimization"] == true {
-                widgets::panel(ui, t("Keyboard"), |ui| {
+                widgets::group(ui, t("Keyboard"), |g| {
                     let modes = [("typing".to_string(), t("Typing").to_string()), ("gaming".to_string(), t("Gaming").to_string())];
                     let mut mode = edit.keyswitch.clone().unwrap_or_default();
-                    widgets::row(ui, t("Keyswitch optimization"), t("Typing keeps a short delay that filters out accidental double presses. Gaming removes it, so a key registers at once."), |ui| {
+                    g.field(t("Keyswitch optimization"), t("Typing keeps a short delay that filters out accidental double presses. Gaming removes it, so a key registers at once."), |ui| {
                         if widgets::segmented(ui, &modes, &mut mode) {
                             edit.keyswitch = Some(mode.clone());
                             send.push(Command::Call { serial: serial.clone(), method: "set_keyswitch_optimization".into(), args: vec![json!(mode)], zone: None, then: Then::Keyboard });
@@ -592,6 +625,9 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                     });
                 });
             }
+        }
+        if !two && column == 1 && snaptap {
+            snaptap_here = true;
         }
     });
 
@@ -603,6 +639,11 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
     }
     for (key, command) in later {
         app.debounce(key, command, 150);
+    }
+    if snaptap_here {
+        widgets::reading_column(ui, |ui| super::snaptap::panel(app, ui, device, snap));
+    } else if snaptap {
+        super::snaptap::panel(app, ui, device, snap);
     }
 }
 
@@ -625,7 +666,7 @@ fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
     let has_saving = caps["idle_time"] == true || has_battery && detail.low_battery.is_some();
 
     let two = has_battery && has_saving;
-    widgets::columns(ui, if two { 0.42 } else { 1.0 }, if two { TWO_COLUMNS } else { f32::INFINITY }, |ui, column| {
+    tab_columns(ui, two, 0.42, |ui, column| {
         let saving_here = has_saving && if two { column == 1 } else { column == 0 };
         if column == 0 && has_battery {
             widgets::panel(ui, t("Battery"), |ui| match detail.battery {
@@ -656,10 +697,8 @@ fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
             });
         }
         if saving_here {
-            widgets::panel(ui, t("Power saving"), |ui| {
-                let mut first = true;
+            widgets::group(ui, t("Power saving"), |g| {
                 if caps["idle_time"] == true {
-                    first = false;
                     let mut minutes = edit.idle_minutes.unwrap_or(5.0) as f64;
                     // A device that says how far its timer goes counts in whole
                     // minutes and can stay on; the rest sleep within fifteen.
@@ -674,7 +713,7 @@ fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                         Some(longest) => (0.0..=longest, 1.0, 0, t("Minutes without use before the headset switches off; 0 keeps it on.")),
                         None => (1.0..=15.0, 0.5, 1, t("Minutes without use before the device sleeps.")),
                     };
-                    widgets::row(ui, t("Turn off after"), hint, |ui| {
+                    g.field(t("Turn off after"), hint, |ui| {
                         let mut seconds = None;
                         if choices.is_empty() {
                             if widgets::slider_field(ui, ("idle", &serial), &mut minutes, range, step, decimals, t("min"), 88.0) {
@@ -695,11 +734,8 @@ fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                     });
                 }
                 if has_battery && detail.low_battery.is_some() {
-                    if !first {
-                        widgets::divider(ui);
-                    }
                     let mut threshold = edit.low_battery.unwrap_or(10.0) as f64;
-                    widgets::row(ui, t("Low battery warning"), t("The device warns you when the battery falls below this."), |ui| {
+                    g.field(t("Low battery warning"), t("The device warns you when the battery falls below this."), |ui| {
                         if widgets::slider_field(ui, ("low", &serial), &mut threshold, 5.0..=100.0, 1.0, 0, "%", 88.0) {
                             edit.low_battery = Some(threshold as f32);
                             later.push((format!("low:{serial}"), Command::Call { serial: serial.clone(), method: "set_low_battery_threshold".into(), args: vec![json!(threshold.round())], zone: None, then: Then::Nothing }));
@@ -771,10 +807,9 @@ fn profiles(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) 
 
     widgets::columns(ui, 0.4, TWO_COLUMNS, |ui, column| {
         if column == 0 {
-            widgets::panel(ui, t("New profile"), |ui| {
-                widgets::help(ui, t("A device's first profile keeps what it has now; later ones start from the default settings, with no button bindings and Snap Tap off. Changes to the active profile, bindings included, are kept as you make them. Up to ten per device."));
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
+            widgets::group(ui, t("New profile"), |g| {
+                g.intro(t("A device's first profile keeps what it has now; later ones start from the default settings, with no button bindings and Snap Tap off. Changes to the active profile, bindings included, are kept as you make them. Up to ten per device."));
+                g.custom(|ui| ui.horizontal(|ui| {
                     let name = app.device_ui.profile_name.trim().to_string();
                     let save_width = 136.0;
                     let field = widgets::text_field(ui, &mut app.device_ui.profile_name, t("Profile name, e.g. Night"), ui.available_width() - save_width - theme::SPACING);
@@ -788,11 +823,11 @@ fn profiles(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) 
                         app.flush_device(&serial);
                         app.send(Command::ProfileCreate { serial: serial.clone(), name, source: None });
                     }
-                });
+                }));
             });
-            widgets::panel(ui, t("Switching by app"), |ui| {
+            widgets::group(ui, t("Switching by app"), |g| {
                 let mut auto = app.settings.auto_switch;
-                if widgets::toggle_row(ui, t("Switch profiles by app"), t("Link a profile to a game or app, and it is applied whenever that app is in front."), &mut auto) {
+                if g.switch(t("Switch profiles by app"), t("Link a profile to a game or app, and it is applied whenever that app is in front."), &mut auto) {
                     app.settings.auto_switch = auto;
                     app.save_settings();
                 }
@@ -800,18 +835,19 @@ fn profiles(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) 
             return;
         }
         let count = profiles.len().to_string();
-        widgets::panel_with(
+        widgets::headed_group(
             ui,
             t("Profiles"),
             |ui| {
                 widgets::chip(ui, &count);
             },
-            |ui| {
+            |g| {
                 if profiles.is_empty() {
-                    widgets::empty_state(ui, t("None yet."), t("Create one, then switch between them in one click."), |_| {});
+                    g.custom(|ui| widgets::empty_state(ui, t("None yet."), t("Create one, then switch between them in one click."), |_| {}));
                 }
+                // A row each, between the group's hairlines: no box in a box.
                 for profile in &profiles {
-                    profile_row(app, ui, &serial, profile, &profiles);
+                    g.custom(|ui| profile_row(app, ui, &serial, profile, &profiles));
                 }
             },
         );
@@ -823,7 +859,7 @@ fn profile_row(app: &mut App, ui: &mut egui::Ui, serial: &str, profile: &serde_j
     let saved = profile["saved"].as_str().unwrap_or_default();
     let is_default = app.settings.default_profiles.get(serial) == Some(&name);
     let is_active = profile["active"] == true;
-    Frame::new().fill(SURFACE_HI).stroke(Stroke::new(1.0_f32, BORDER)).corner_radius(CornerRadius::same(theme::RADIUS_SM)).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
+    ui.vertical(|ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.horizontal(|ui| {
@@ -937,7 +973,7 @@ fn link_app_dialog(app: &mut App, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 10.0;
         ui.label(RichText::new(tf("Link an app to “{}”", &[&profile])).font(theme::bold(17.0)).color(TEXT));
         widgets::help(ui, t("Whenever this app is in front, the profile is applied."));
-        widgets::section_title(ui, t("Apps open now"));
+        ui.label(RichText::new(t("Apps open now")).font(theme::bold(13.5)).color(TEXT));
         egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
@@ -952,7 +988,7 @@ fn link_app_dialog(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
         });
-        widgets::section_title(ui, t("Or by its file name"));
+        ui.label(RichText::new(t("Or by its file name")).font(theme::bold(13.5)).color(TEXT));
         ui.horizontal(|ui| {
             widgets::text_field(ui, &mut app.device_ui.app_name, "game.exe", ui.available_width() - 200.0);
             let name = app.device_ui.app_name.trim().to_lowercase();
@@ -993,7 +1029,7 @@ fn about(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
     let caps = snap.details.get(&device.serial).and_then(|d| d.caps.clone()).unwrap_or_default();
     widgets::columns(ui, 0.55, TWO_COLUMNS, |ui, column| {
         if column == 0 {
-            widgets::panel(ui, t("Details"), |ui| {
+            widgets::group(ui, t("Details"), |g| {
                 if device.images.len() > 1 {
                     // Nothing the device reports tells its colours apart.
                     let mut colour = app.settings.colours.get(&device.serial).cloned().unwrap_or_else(|| {
@@ -1001,7 +1037,7 @@ fn about(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                         device.images.iter().find(|(_, url)| Some(url) == default).map_or_else(|| device.images[0].0.clone(), |(c, _)| c.clone())
                     });
                     let mut chosen = None;
-                    widgets::row(ui, t("Colour"), t("Which picture to show: the device cannot tell."), |ui| {
+                    g.field(t("Colour"), t("Which picture to show: the device cannot tell."), |ui| {
                         widgets::select(ui, ("device-colour", &device.serial), colour.clone(), 200.0, |ui| {
                             for (name, _) in &device.images {
                                 if widgets::option(ui, *name == colour, name).clicked() {
@@ -1015,67 +1051,76 @@ fn about(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                         app.settings.colours.insert(device.serial.clone(), colour);
                         app.save_settings();
                     }
-                    widgets::divider(ui);
                 }
-                widgets::fact(ui, t("Name"), &device.name);
-                widgets::fact(ui, t("Type"), kind_label(&device.kind));
-                widgets::fact(ui, t("USB id"), &format!("1532:{:04X}", device.pid));
-                widgets::fact(ui, t("Serial"), &device.serial);
-                widgets::fact(ui, t("Firmware"), device.firmware.as_deref().unwrap_or("—"));
+                // The name in full on a line of its own; the short facts together.
+                g.value(t("Name"), &device.name);
+                let mut facts: Vec<(&str, String)> = vec![
+                    (t("Type"), kind_label(&device.kind).to_string()),
+                    (t("USB id"), format!("1532:{:04X}", device.pid)),
+                    (t("Serial"), device.serial.clone()),
+                    (t("Firmware"), device.firmware.clone().unwrap_or_else(|| "—".into())),
+                ];
                 if let Some(dims) = caps["matrix_dimensions"].as_array().filter(|d| d.len() == 2) {
-                    widgets::fact(ui, t("LED matrix"), &format!("{} × {}", dims[0], dims[1]));
+                    facts.push((t("LED matrix"), format!("{} × {}", dims[0], dims[1])));
                 }
                 if caps["transport"]["path"].as_str().is_some() {
-                    widgets::fact(ui, t("Connected through"), if caps["protocol"] == "razer-ble" { "Bluetooth LE" } else { "USB" });
+                    facts.push((t("Connected through"), if caps["protocol"] == "razer-ble" { "Bluetooth LE" } else { "USB" }.to_string()));
                 }
                 if caps["transport"]["path"] == "libusb-win32" {
-                    widgets::fact(ui, t("Driver"), t("libusb-win32 filter"));
+                    facts.push((t("Driver"), t("libusb-win32 filter").to_string()));
+                }
+                if let Some(address) = caps["bluetooth_address"].as_str() {
+                    // As Windows shows it in Bluetooth settings: AA:BB:CC:DD:EE:FF.
+                    let pairs: Vec<&str> = (0..address.len()).step_by(2).filter_map(|i| address.get(i..i + 2)).collect();
+                    facts.push((t("Bluetooth address"), pairs.join(":")));
+                }
+                g.facts(&facts);
+                if caps["transport"]["path"] == "libusb-win32" {
                     let busy = snap.busy;
-                    widgets::row(ui, t("Remove the driver"), t("Takes the filter off this mouse. It keeps working, with the settings it has until it is unplugged."), |ui| {
+                    g.field(t("Remove the driver"), t("Takes the filter off this mouse. It keeps working, with the settings it has until it is unplugged."), |ui| {
                         if ui.add_enabled(!busy, Button::secondary(t("Remove")).small()).clicked() {
                             app.send(Command::Driver { install: false });
                         }
                     });
                 }
-                if let Some(address) = caps["bluetooth_address"].as_str() {
-                    // As Windows shows it in Bluetooth settings: AA:BB:CC:DD:EE:FF.
-                    let pairs: Vec<&str> = (0..address.len()).step_by(2).filter_map(|i| address.get(i..i + 2)).collect();
-                    widgets::fact(ui, t("Bluetooth address"), &pairs.join(":"));
-                }
             });
             return;
         }
-        widgets::panel(ui, t("What it can do"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                let flags = [
-                    ("dpi", t("DPI")),
-                    ("dpi_stages", t("DPI stages")),
-                    ("poll_rate", t("Polling rate")),
-                    ("battery", t("Battery")),
-                    ("idle_time", t("Sleep timer")),
-                    ("game_mode", t("Game mode")),
-                    ("keyswitch_optimization", t("Keyswitch optimization")),
-                    ("dedicated_macro_keys", t("Macro keys")),
-                    ("custom_frame", t("Per-key lighting")),
-                    ("software_effects", t("Live effects")),
-                    ("scroll_mode", t("Scroll modes")),
-                ];
-                for (key, name) in flags {
-                    if caps[key] == true {
-                        widgets::chip(ui, name);
+        widgets::group(ui, t("What it can do"), |g| {
+            g.custom(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                    let flags = [
+                        ("dpi", t("DPI")),
+                        ("dpi_stages", t("DPI stages")),
+                        ("poll_rate", t("Polling rate")),
+                        ("battery", t("Battery")),
+                        ("idle_time", t("Sleep timer")),
+                        ("game_mode", t("Game mode")),
+                        ("keyswitch_optimization", t("Keyswitch optimization")),
+                        ("dedicated_macro_keys", t("Macro keys")),
+                        ("custom_frame", t("Per-key lighting")),
+                        ("software_effects", t("Live effects")),
+                        ("scroll_mode", t("Scroll modes")),
+                    ];
+                    for (key, name) in flags {
+                        if caps[key] == true {
+                            widgets::chip(ui, name);
+                        }
                     }
-                }
+                });
             });
-            if let Some(zones) = caps["zones"].as_object() {
-                ui.add_space(6.0);
-                widgets::section_title(ui, t("Lighting zones"));
-                for (zone, info) in zones {
-                    let count = info["effects"].as_array().map_or(0, Vec::len);
-                    widgets::fact(ui, super::effects::part_label(zone, device), &tf("{} effects", &[&count]));
-                }
-            }
         });
+        // A device with no lighting has no heading for it either.
+        if let Some(zones) = caps["zones"].as_object().filter(|z| !z.is_empty()) {
+            widgets::group(ui, t("Lighting zones"), |g| {
+                let facts: Vec<(&str, String)> = zones
+                    .iter()
+                    .map(|(zone, info)| (super::effects::part_label(zone, device), tf("{} effects", &[&info["effects"].as_array().map_or(0, Vec::len)])))
+                    .collect();
+                g.facts(&facts);
+            });
+        }
     });
 }
 

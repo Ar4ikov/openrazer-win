@@ -309,8 +309,8 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
         let effect = current.effect.clone();
 
         // -- how it runs: always the same three rows, greyed where they do not apply --
-        widgets::panel(ui, t("Adjustments"), |ui| {
-            widgets::row(ui, t("Brightness"), "", |ui| {
+        widgets::group(ui, t("Adjustments"), |g| {
+            g.field(t("Brightness"), "", |ui| {
                 if caps["zones"][&zone]["brightness"] == true {
                     let mut value = current.brightness.unwrap_or(75.0) as f64;
                     if widgets::slider_field(ui, ("brightness", &serial, &zone), &mut value, 0.0..=100.0, 1.0, 0, "%", 72.0) {
@@ -325,10 +325,9 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
                     ui.label(widgets::faint(t("Not adjustable on this part")));
                 }
             });
-            widgets::divider(ui);
             let speed_label = if effect == "reactive" { t("Afterglow") } else { t("Speed") };
             let wave_speed = effect == "wave" && !running_here && caps["zones"][&zone]["wave_speed"] == true;
-            widgets::row(ui, speed_label, "", |ui| match speeds(&effect).filter(|_| !running_here) {
+            g.field(speed_label, "", |ui| match speeds(&effect).filter(|_| !running_here) {
                 Some(options) => {
                     let mut speed = current.speed.min(options.len() as i64);
                     if widgets::segmented(ui, &options, &mut speed) {
@@ -350,8 +349,7 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
                     ui.label(widgets::faint(t("Not used by this effect")));
                 }
             });
-            widgets::divider(ui);
-            widgets::row(ui, t("Direction"), "", |ui| {
+            g.field(t("Direction"), "", |ui| {
                 if matches!(effect.as_str(), "wave" | "wheel") && !running_here {
                     let options = vec![(1i64, format!("← {}", t("Left"))), (2i64, format!("{} →", t("Right")))];
                     if widgets::segmented(ui, &options, &mut current.direction) {
@@ -362,16 +360,14 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
                 }
             });
             if zones.len() > 1 {
-                widgets::divider(ui);
                 // On a Naga, Off on its side buttons left the logo and the wheel lit (issue #43).
-                widgets::row(ui, t("Every part"), t("The same effect and colours on every part of this device that offers it."), |ui| {
+                g.field(t("Every part"), t("The same effect and colours on every part of this device that offers it."), |ui| {
                     if ui.add(Button::secondary(t("Apply to every part")).icon(icon::SYNC)).clicked() {
                         whole = Some(current.clone());
                     }
                 });
             }
-            widgets::divider(ui);
-            widgets::row(ui, t("Every device"), t("The same effect and colours wherever it is offered."), |ui| {
+            g.field(t("Every device"), t("The same effect and colours wherever it is offered."), |ui| {
                 if ui.add(Button::secondary(t("Apply to all devices")).icon(icon::SYNC)).clicked() {
                     sync = Some(current.clone());
                 }
@@ -380,10 +376,11 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
 
         // -- colours ---------------------------------------------------------------------
         let count = colour_count(&effect);
-        widgets::panel(ui, if count > 1 { t("Colours") } else { t("Colour") }, |ui| {
+        widgets::group(ui, if count > 1 { t("Colours") } else { t("Colour") }, |g| {
             if count == 0 {
-                widgets::help(ui, t("This effect picks its own colours."));
+                g.intro(t("This effect picks its own colours."));
             }
+            let ui = &mut *g.ui;
             if count > 1 {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;

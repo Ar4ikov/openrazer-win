@@ -4,7 +4,6 @@
 //! phone or a console, and there is nothing to save or put back here.
 
 use super::app::App;
-use super::device::TWO_COLUMNS;
 use crate::worker::{Command, Detail, Device, Snapshot, Then};
 use openrazer_studio_core::theme::{self, icon, ACCENT};
 use openrazer_studio_core::widgets::{self, Button};
@@ -91,7 +90,7 @@ pub fn page(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) 
     // A headset whose equalizer is not worked out (the BlackShark V2 Pro,
     // issue #32) has the rest without an empty column beside it.
     let has_equalizer = !names(&caps["audio"]["equalizer_presets"]).is_empty();
-    widgets::columns(ui, if has_equalizer { 0.46 } else { 1.0 }, if has_equalizer { TWO_COLUMNS } else { f32::INFINITY }, |ui, column| {
+    super::device::tab_columns(ui, has_equalizer, 0.46, |ui, column| {
         if column == 0 {
             microphone(app, ui, device, &audio, &caps);
             receiver(app, ui, device, &audio, &leds);
@@ -109,18 +108,11 @@ fn microphone(app: &mut App, ui: &mut egui::Ui, device: &Device, audio: &Value, 
     // A headset with nothing to set about its microphone still has the rest.
     let has_sidetone = audio["sidetone"].is_boolean();
     let title = if has_sidetone || audio["microphone_muted"].is_boolean() || audio["microphone_noise_cancelling"].is_boolean() { t("Microphone") } else { t("Headset") };
-    widgets::panel(ui, title, |ui| {
-        let mut first = true;
-        let mut next = |ui: &mut egui::Ui| {
-            if !std::mem::take(&mut first) {
-                widgets::divider(ui);
-            }
-        };
+    widgets::group(ui, title, |g| {
         // Headsets differ in what they have: a setting one lacks is not in
         // what it reports, and gets no row.
         if audio["microphone_muted"].is_boolean() {
-            next(ui);
-            widgets::row(ui, t("Right now"), t("The mute button on the headset decides this."), |ui| {
+            g.field(t("Right now"), t("The mute button on the headset decides this."), |ui| {
                 if audio["microphone_muted"] == true {
                     widgets::badge(ui, t("Muted"), theme::WARN);
                 } else {
@@ -129,13 +121,11 @@ fn microphone(app: &mut App, ui: &mut egui::Ui, device: &Device, audio: &Value, 
             });
         }
         if has_sidetone {
-            next(ui);
-            if widgets::toggle_row(ui, t("Hear your own voice"), t("The microphone played back quietly in the headset, so you do not shout."), &mut edit.audio.sidetone) {
+            if g.switch(t("Hear your own voice"), t("The microphone played back quietly in the headset, so you do not shout."), &mut edit.audio.sidetone) {
                 send.push(call(&serial, "set_sidetone", json!(edit.audio.sidetone)));
             }
-            widgets::divider(ui);
             let top = caps["audio"]["sidetone_max"].as_f64().unwrap_or(15.0);
-            widgets::row(ui, t("Level"), "", |ui| {
+            g.field(t("Level"), "", |ui| {
                 ui.add_enabled_ui(edit.audio.sidetone, |ui| {
                     if widgets::slider_field(ui, ("sidetone", &serial), &mut edit.audio.sidetone_level, 0.0..=top, 1.0, 0, "", 72.0) {
                         later.push((format!("sidetone:{serial}"), call(&serial, "set_sidetone_level", json!(edit.audio.sidetone_level.round() as i64))));
@@ -143,23 +133,14 @@ fn microphone(app: &mut App, ui: &mut egui::Ui, device: &Device, audio: &Value, 
                 });
             });
         }
-        if audio["microphone_noise_cancelling"].is_boolean() {
-            next(ui);
-            if widgets::toggle_row(ui, t("Noise cancelling"), t("Takes background noise out of what the microphone picks up."), &mut edit.audio.noise_cancelling) {
-                send.push(call(&serial, "set_microphone_noise_cancelling", json!(edit.audio.noise_cancelling)));
-            }
+        if audio["microphone_noise_cancelling"].is_boolean() && g.switch(t("Noise cancelling"), t("Takes background noise out of what the microphone picks up."), &mut edit.audio.noise_cancelling) {
+            send.push(call(&serial, "set_microphone_noise_cancelling", json!(edit.audio.noise_cancelling)));
         }
-        if audio["do_not_disturb"].is_boolean() {
-            next(ui);
-            if widgets::toggle_row(ui, t("Do not disturb"), t("Silences Bluetooth calls while you are on the 2.4 GHz receiver."), &mut edit.audio.do_not_disturb) {
-                send.push(call(&serial, "set_do_not_disturb", json!(edit.audio.do_not_disturb)));
-            }
+        if audio["do_not_disturb"].is_boolean() && g.switch(t("Do not disturb"), t("Silences Bluetooth calls while you are on the 2.4 GHz receiver."), &mut edit.audio.do_not_disturb) {
+            send.push(call(&serial, "set_do_not_disturb", json!(edit.audio.do_not_disturb)));
         }
-        if audio["power_saving"].is_boolean() {
-            next(ui);
-            if widgets::toggle_row(ui, t("Power saving"), t("The headset's own setting for its 2.4 GHz link."), &mut edit.audio.power_saving) {
-                send.push(call(&serial, "set_power_saving", json!(edit.audio.power_saving)));
-            }
+        if audio["power_saving"].is_boolean() && g.switch(t("Power saving"), t("The headset's own setting for its 2.4 GHz link."), &mut edit.audio.power_saving) {
+            send.push(call(&serial, "set_power_saving", json!(edit.audio.power_saving)));
         }
     });
     if !send.is_empty() || !later.is_empty() {
@@ -188,39 +169,39 @@ fn equalizer(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value) {
     let mut send: Vec<Command> = Vec::new();
     let mut later: Vec<(String, Command)> = Vec::new();
     let edit = app.edits.entry(serial.clone()).or_default();
-    widgets::panel(ui, t("Equalizer"), |ui| {
-        widgets::help(ui, t("Kept in the headset, so it also works on a phone or a console."));
-        ui.add_space(4.0);
-        if has_switch {
-            if widgets::toggle_row(ui, t("Use the equalizer"), "", &mut edit.audio.equalizer) {
-                send.push(call(&serial, "set_equalizer", json!(edit.audio.equalizer)));
-            }
-            widgets::divider(ui);
+    widgets::group(ui, t("Equalizer"), |g| {
+        g.intro(t("Kept in the headset, so it also works on a phone or a console."));
+        if has_switch && g.switch(t("Use the equalizer"), "", &mut edit.audio.equalizer) {
+            send.push(call(&serial, "set_equalizer", json!(edit.audio.equalizer)));
         }
-        ui.add_enabled_ui(edit.audio.equalizer || !has_switch, |ui| {
-            let options: Vec<(String, String)> = presets.iter().map(|p| (p.clone(), preset_label(p).to_string())).collect();
-            widgets::stacked(ui, t("Preset"), |ui| {
-                if widgets::segmented(ui, &options, &mut edit.audio.preset) {
-                    send.push(call(&serial, "set_equalizer_preset", json!(edit.audio.preset)));
-                }
+        let enabled = edit.audio.equalizer || !has_switch;
+        let options: Vec<(String, String)> = presets.iter().map(|p| (p.clone(), preset_label(p).to_string())).collect();
+        g.custom(|ui| {
+            ui.add_enabled_ui(enabled, |ui| {
+                widgets::stacked(ui, t("Preset"), |ui| {
+                    if widgets::segmented(ui, &options, &mut edit.audio.preset) {
+                        send.push(call(&serial, "set_equalizer_preset", json!(edit.audio.preset)));
+                    }
+                });
             });
-            if edit.audio.preset == "custom" || per_preset {
-                widgets::divider(ui);
-                if per_preset {
-                    widgets::help(ui, t("Each preset keeps a curve of its own. Moving a band changes the chosen preset, in the headset."));
-                }
+        });
+        if edit.audio.preset == "custom" || per_preset {
+            if per_preset {
+                g.note(t("Each preset keeps a curve of its own. Moving a band changes the chosen preset, in the headset."));
+            }
+            {
                 // Just after another preset is chosen the curve here is still
                 // the last one's: moved now, it would be written over the new
                 // preset's own. The bands wait for the headset to say.
                 let current = !per_preset || edit.audio.bands_of == edit.audio.preset;
                 if !current {
-                    ui.ctx().request_repaint_after(Duration::from_millis(300));
+                    g.ui.ctx().request_repaint_after(Duration::from_millis(300));
                 }
                 let mut changed = false;
                 for (band, frequency) in frequencies.iter().enumerate() {
                     let Some(gain) = edit.audio.bands.get_mut(band) else { continue };
-                    widgets::row(ui, &band_label(*frequency), "", |ui| {
-                        ui.add_enabled_ui(current, |ui| {
+                    g.field(&band_label(*frequency), "", |ui| {
+                        ui.add_enabled_ui(enabled && current, |ui| {
                             changed |= widgets::slider_field(ui, ("band", &serial, band), gain, low..=high, 1.0, 0, unit, 72.0);
                         });
                     });
@@ -230,7 +211,7 @@ fn equalizer(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value) {
                     later.push((format!("bands:{serial}"), call(&serial, "set_equalizer_bands", json!(gains))));
                 }
             }
-        });
+        }
     });
     if !send.is_empty() || !later.is_empty() {
         edit.touch();
@@ -251,8 +232,8 @@ fn receiver(app: &mut App, ui: &mut egui::Ui, device: &Device, audio: &Value, le
     let serial = device.serial.clone();
     let current = audio["dongle_led"].as_str().unwrap_or_default().to_string();
     let mut chosen = None;
-    widgets::panel(ui, t("Receiver"), |ui| {
-        widgets::row(ui, t("Its light shows"), "", |ui| {
+    widgets::group(ui, t("Receiver"), |g| {
+        g.field(t("Its light shows"), "", |ui| {
             widgets::select(ui, ("dongle-led", &serial), led_label(&current), ui.available_width().min(200.0), |ui| {
                 for mode in leds {
                     if widgets::option(ui, *mode == current, led_label(mode)).clicked() {

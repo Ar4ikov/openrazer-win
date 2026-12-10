@@ -10,7 +10,7 @@ use crate::settings::LibraryMacro;
 use crate::worker::{Command, Device, Snapshot};
 use egui::{vec2, Align, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke};
 use openrazer_studio_core::theme::{self, icon, ACCENT, TEXT, TEXT_DIM, TEXT_FAINT};
-use openrazer_studio_core::widgets::{self, Button, IconButton};
+use openrazer_studio_core::widgets::{self, Button, Group, IconButton};
 use openrazer_studio_core::{t, tf};
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -219,17 +219,19 @@ fn new_draft(app: &mut App) {
 
 fn library(app: &mut App, ui: &mut egui::Ui) {
     let count = app.settings.macros.len().to_string();
-    widgets::panel_with(
+    widgets::headed_group(
         ui,
         t("Library"),
         |ui| {
             widgets::chip(ui, &count);
         },
-        |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
+        |g| {
             if app.settings.macros.is_empty() {
-                widgets::help(ui, t("Nothing here yet. Make a macro once, then put it on any macro key."));
+                g.intro(t("Nothing here yet. Make a macro once, then put it on any macro key."));
+                return;
             }
+            let ui = &mut *g.ui;
+            ui.spacing_mut().item_spacing.y = 4.0;
             let mut open: Option<usize> = None;
             for (index, item) in app.settings.macros.iter().enumerate() {
                 let selected = app.macros.selected == Some(index);
@@ -260,9 +262,9 @@ fn library(app: &mut App, ui: &mut egui::Ui) {
             }
         },
     );
-    widgets::panel(ui, t("Tips"), |ui| {
-        widgets::help(ui, t("An unbound macro key sends F13–F17, so any game or app that takes hotkeys can use it as is."));
-        widgets::help(ui, t("On the keyboard: Fn + F9 records a macro straight onto a key."));
+    widgets::group(ui, t("Tips"), |g| {
+        g.note(t("An unbound macro key sends F13–F17, so any game or app that takes hotkeys can use it as is."));
+        g.note(t("On the keyboard: Fn + F9 records a macro straight onto a key."));
     });
 }
 
@@ -339,7 +341,7 @@ fn editor(app: &mut App, ui: &mut egui::Ui) {
         ui.ctx().request_repaint();
     }
     let saved = draft.index;
-    widgets::panel_with(
+    widgets::headed_group(
         ui,
         if saved.is_some() { t("Macro") } else { t("New macro") },
         |ui| {
@@ -349,44 +351,48 @@ fn editor(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
         },
-        |ui| {
-            widgets::row(ui, t("Name"), "", |ui| {
+        |g| {
+            g.row_wide(t("Name"), "", 360.0, |ui| {
                 widgets::text_field(ui, &mut draft.name, t("Macro"), ui.available_width().min(360.0));
             });
-            widgets::divider(ui);
-            widgets::stacked(ui, t("What it does"), |ui| {
-                let options = vec![(Kind::Keys, t("Key presses").to_string()), (Kind::Text, t("Type text").to_string()), (Kind::Launch, t("Open something").to_string()), (Kind::Disabled, t("Do nothing").to_string())];
-                if widgets::segmented(ui, &options, &mut draft.kind) {
-                    draft.recording = None;
-                }
+            g.custom(|ui| {
+                widgets::stacked(ui, t("What it does"), |ui| {
+                    let options = vec![(Kind::Keys, t("Key presses").to_string()), (Kind::Text, t("Type text").to_string()), (Kind::Launch, t("Open something").to_string()), (Kind::Disabled, t("Do nothing").to_string())];
+                    if widgets::segmented(ui, &options, &mut draft.kind) {
+                        draft.recording = None;
+                    }
+                });
             });
             match draft.kind {
-                Kind::Keys => keys_editor(ui, draft),
+                Kind::Keys => keys_editor(g, draft),
                 Kind::Text => {
-                    widgets::stacked(ui, t("Text to type"), |ui| {
-                        widgets::text_area(ui, &mut draft.text, t("Text to type"), 4);
-                        widgets::help(ui, t("Typed exactly as written, whatever the keyboard layout."));
+                    g.custom(|ui| {
+                        widgets::stacked(ui, t("Text to type"), |ui| {
+                            widgets::text_area(ui, &mut draft.text, t("Text to type"), 4);
+                            widgets::help(ui, t("Typed exactly as written, whatever the keyboard layout."));
+                        });
                     });
                 }
                 Kind::Launch => {
-                    widgets::stacked(ui, t("What to open"), |ui| {
-                        ui.horizontal(|ui| {
-                            widgets::text_field(ui, &mut draft.target, t("A program, document, folder or https:// link"), ui.available_width() - 120.0);
-                            if ui.add(Button::secondary(t("Browse")).icon(icon::FOLDER).width(112.0)).clicked() {
-                                if let Some(path) = rfd::FileDialog::new().set_title(t("What should this macro open?")).pick_file() {
-                                    draft.target = path.display().to_string();
+                    g.custom(|ui| {
+                        widgets::stacked(ui, t("What to open"), |ui| {
+                            ui.horizontal(|ui| {
+                                widgets::text_field(ui, &mut draft.target, t("A program, document, folder or https:// link"), ui.available_width() - 120.0);
+                                if ui.add(Button::secondary(t("Browse")).icon(icon::FOLDER).width(112.0)).clicked() {
+                                    if let Some(path) = rfd::FileDialog::new().set_title(t("What should this macro open?")).pick_file() {
+                                        draft.target = path.display().to_string();
+                                    }
                                 }
-                            }
+                            });
                         });
                     });
                 }
                 Kind::Disabled => {
-                    widgets::help(ui, t("The key will do nothing at all: handy for a key that gets in the way."));
+                    g.note(t("The key will do nothing at all: handy for a key that gets in the way."));
                 }
             }
-            widgets::divider(ui);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            // The first added is at the right: Save at the edge, Close beside it.
+            g.actions(|ui| {
                 if ui.add(Button::primary(t("Save to library")).icon(icon::SAVE)).clicked() {
                     match draft.action() {
                         Ok(action) => {
@@ -434,9 +440,9 @@ fn editor(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// Steps of a key macro: recorded, or built one by one.
-fn keys_editor(ui: &mut egui::Ui, draft: &mut Draft) {
+fn keys_editor(g: &mut Group, draft: &mut Draft) {
     let recording = draft.recording.is_some();
-    widgets::row(ui, t("Record"), t("Type the macro in this window; pauses are kept."), |ui| {
+    g.field(t("Record"), t("Type the macro in this window; pauses are kept."), |ui| {
         if recording {
             if ui.add(Button::danger(t("Stop recording")).icon(icon::STOP).min_width(160.0)).clicked() {
                 draft.recording = None;
@@ -450,7 +456,7 @@ fn keys_editor(ui: &mut egui::Ui, draft: &mut Draft) {
     // The steps, in order.
     let mut remove: Option<usize> = None;
     let mut swap: Option<(usize, usize)> = None;
-    widgets::stacked(ui, t("Steps"), |ui| {
+    g.custom(|ui| widgets::stacked(ui, t("Steps"), |ui| {
         Frame::new()
             .fill(theme::WELL)
             .stroke(Stroke::new(1.0_f32, if recording { theme::DANGER.gamma_multiply(0.7) } else { theme::BORDER_HI }))
@@ -511,14 +517,14 @@ fn keys_editor(ui: &mut egui::Ui, draft: &mut Draft) {
                     }
                 });
             });
-    });
+    }));
     if let Some(i) = remove {
         draft.steps.remove(i);
     }
     if let Some((a, b)) = swap {
         draft.steps.swap(a, b);
     }
-    widgets::stacked(ui, t("Add a step"), |ui| {
+    g.custom(|ui| widgets::stacked(ui, t("Add a step"), |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
             let mut pick = draft.pick;
@@ -546,7 +552,7 @@ fn keys_editor(ui: &mut egui::Ui, draft: &mut Draft) {
                 draft.steps.clear();
             }
         });
-    });
+    }));
     let held: Vec<u8> = {
         let mut down: Vec<u8> = Vec::new();
         for step in &draft.steps {
@@ -559,10 +565,7 @@ fn keys_editor(ui: &mut egui::Ui, draft: &mut Draft) {
         down
     };
     if !held.is_empty() {
-        ui.horizontal(|ui| {
-            widgets::icon(ui, icon::WARNING, 13.0, theme::WARN);
-            ui.label(RichText::new(tf("Still held down at the end: {}", &[&held.iter().map(|vk| key_name(*vk)).collect::<Vec<_>>().join(", ")])).size(12.5).color(theme::WARN));
-        });
+        g.warning(&tf("Still held down at the end: {}", &[&held.iter().map(|vk| key_name(*vk)).collect::<Vec<_>>().join(", ")]));
     }
 }
 
@@ -575,8 +578,8 @@ fn assign(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
         .cloned()
         .collect();
     if with_keys.is_empty() {
-        widgets::panel(ui, t("Macro keys"), |ui| {
-            widgets::help(ui, t("None of the devices here has macro keys or side buttons the port can handle. Macros made in the library can be put on a keyboard's macro keys, or a mouse's side buttons, once one is plugged in."));
+        widgets::group(ui, t("Macro keys"), |g| {
+            g.intro(t("None of the devices here has macro keys or side buttons the port can handle. Macros made in the library can be put on a keyboard's macro keys, or a mouse's side buttons, once one is plugged in."));
         });
         return;
     }
@@ -599,7 +602,7 @@ pub fn device_keys(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Sna
     let recording = &snap.keys["recording"];
     let recording_here = recording["serial"] == serial.as_str();
 
-    widgets::panel_with(
+    widgets::headed_group(
         ui,
         &if buttons { tf("{} · side buttons", &[&super::app::title(device, snap)]) } else { tf("{} · macro keys", &[&super::app::title(device, snap)]) },
         |ui| {
@@ -613,16 +616,15 @@ pub fn device_keys(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Sna
                 widgets::badge(ui, t("Off"), theme::WARN).on_hover_text(t("The daemon runs without key handling (--no-keys). Restart it normally to use macro keys."));
             }
         },
-        |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
+        |g| {
             // One width for every cap, wide enough for "Dial (press)".
             let cap = if keys.iter().any(|k| key_label(k).chars().count() > 6) { 116.0 } else { 56.0 };
             for key in &keys {
                 let action = bindings.get(key);
                 let (text, bound) = summary(action, key);
                 let live = recording_here && recording["key"] == key.as_str();
-                Frame::new().fill(theme::SURFACE_HI).corner_radius(CornerRadius::same(theme::RADIUS_SM)).inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
+                // A row each, between the group's hairlines: no box in a box.
+                g.custom(|ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;
                         widgets::keycap(ui, &key_label(key), cap, bound);
@@ -699,11 +701,11 @@ pub fn device_keys(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Sna
                 });
             }
             if buttons {
-                widgets::help(ui, t("A single key or shortcut is held for as long as the button is; a longer macro plays once per press."));
-                widgets::help(ui, t("Windows lets a program stop a click or learn which mouse made it, not both: while this mouse is connected, what its buttons do applies to the side buttons of every mouse."));
+                g.note(t("A single key or shortcut is held for as long as the button is; a longer macro plays once per press."));
+                g.note(t("Windows lets a program stop a click or learn which mouse made it, not both: while this mouse is connected, what its buttons do applies to the side buttons of every mouse."));
                 if device.name.contains("Naga") {
                     // Issue #42: the Naga 2014's twelve were looked for here.
-                    widgets::help(ui, t("The buttons on its side type 1, 2, 3 and on, like the keys above the letters. Windows lets a program stop a key or learn which device sent it, not both: a job given to these buttons would reach the keyboard's keys too, or come on top of the number they type."));
+                    g.note( t("The buttons on its side type 1, 2, 3 and on, like the keys above the letters. Windows lets a program stop a key or learn which device sent it, not both: a job given to these buttons would reach the keyboard's keys too, or come on top of the number they type."));
                 }
             }
         },

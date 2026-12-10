@@ -10,7 +10,7 @@ use crate::worker::{Command, Device, Snapshot};
 use egui::{vec2, Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke};
 use openrazer_studio_core::theme::{self, icon, CONTROL_H, TEXT, TEXT_DIM, TEXT_FAINT};
 use openrazer_studio_core::{t, tf};
-use openrazer_studio_core::widgets::{self, Button, IconButton};
+use openrazer_studio_core::widgets::{self, Button, IconButton, Standing};
 use serde_json::{json, Value};
 
 const KEY_W: f32 = 130.0;
@@ -55,32 +55,26 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
     let status = &snap.snaptap;
     let confirming = egui::Id::new("snaptap-confirm");
     let mut switched = None;
-    widgets::panel_with(
-        ui,
-        "Snap Tap",
-        |ui| {
-            if status.is_object() {
-                // The title row keeps 10 at its end: this lines the switch up with the rows below.
-                ui.add_space(theme::PAD as f32 - 10.0);
-                let mut on = status["enabled"] == true;
-                if widgets::toggle(ui, &mut on).changed() {
-                    switched = Some(on);
-                }
+    let mut on = status["enabled"] == true;
+    let known = status.is_object();
+    let (flipped, _) = widgets::switched_group(ui, "Snap Tap", Standing::Plain, "", known.then_some(&mut on), |g| {
+        if !known {
+            g.note(t("Needs a newer daemon, running"));
+            return;
+        }
+        if let Some((colour, text)) = attention(status) {
+            if colour == theme::WARN {
+                g.warning(&text);
+            } else {
+                g.note(&text);
             }
-        },
-        |ui| {
-            if !status.is_object() {
-                ui.label(widgets::faint(t("Needs a newer daemon, running")));
-                return;
-            }
-            if let Some((colour, text)) = attention(status) {
-                widgets::status_dot(ui, colour, &text);
-            }
-            pair_rows(app, ui, status);
-            widgets::divider(ui);
-            deny_rows(app, ui, status, snap.snaptap_deny_error.as_deref());
-        },
-    );
+        }
+        g.custom(|ui| pair_rows(app, ui, status));
+        g.custom(|ui| deny_rows(app, ui, status, snap.snaptap_deny_error.as_deref()));
+    });
+    if flipped {
+        switched = Some(on);
+    }
     match switched {
         Some(true) if status["acknowledged"] != true => ui.ctx().data_mut(|data| data.insert_temp(confirming, true)),
         Some(on) => app.send(Command::SnapTap(json!({ "enabled": on }))),

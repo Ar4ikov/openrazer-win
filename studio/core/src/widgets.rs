@@ -124,6 +124,9 @@ pub fn plain_panel<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 
 /// Below this width a [`row`] puts its control under its name and help.
 const NARROW: f32 = 500.0;
+/// Below this width a [`Group::field`] does the same: a group has a control
+/// slot of [`SLOT_W`] to keep, so it needs a little more room than a row.
+const FIELD_NARROW: f32 = 520.0;
 
 /// One setting: its name (and a line of help under it) on the left, its
 /// control on the right. The control column starts at the same x on every row.
@@ -132,19 +135,7 @@ pub fn row(ui: &mut Ui, label: &str, help_text: &str, control: impl FnOnce(&mut 
     if width < NARROW && !help_text.is_empty() {
         // A column too narrow for both: the help would wrap into a tall strip
         // beside the control. The name and its help across, the control under.
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.add(egui::Label::new(RichText::new(label).size(14.0).color(TEXT)).wrap());
-                help(ui, help_text);
-            });
-            ui.allocate_ui_with_layout(vec2(width, CONTROL_H), Layout::left_to_right(Align::Center), |ui| {
-                ui.set_min_size(vec2(width, CONTROL_H));
-                ui.spacing_mut().item_spacing.x = 8.0;
-                control(ui);
-            });
-        });
+        stacked_row(ui, label, help_text, control);
         return;
     }
     let label_width = (width * 0.38).clamp(110.0, theme::LABEL_W);
@@ -154,6 +145,26 @@ pub fn row(ui: &mut Ui, label: &str, help_text: &str, control: impl FnOnce(&mut 
         let rest = ui.available_width();
         ui.allocate_ui_with_layout(vec2(rest, CONTROL_H), Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_size(vec2(rest, CONTROL_H));
+            ui.spacing_mut().item_spacing.x = 8.0;
+            control(ui);
+        });
+    });
+}
+
+/// A setting's name and its help across the column, its control under them.
+fn stacked_row(ui: &mut Ui, label: &str, help_text: &str, control: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.add(egui::Label::new(RichText::new(label).size(14.0).color(TEXT)).wrap());
+            if !help_text.is_empty() {
+                help(ui, help_text);
+            }
+        });
+        ui.allocate_ui_with_layout(vec2(width, CONTROL_H), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_size(vec2(width, CONTROL_H));
             ui.spacing_mut().item_spacing.x = 8.0;
             control(ui);
         });
@@ -413,6 +424,30 @@ impl Group<'_> {
         setting_row(self.ui, label, help_text, slot, control);
     }
 
+    /// A row for a group in a column beside another: as [`Group::row`] where
+    /// there is room, its control under its name and help where there is not
+    /// (as [`row`] does), so the help does not wrap into a tall strip.
+    pub fn field(&mut self, label: &str, help_text: &str, control: impl FnOnce(&mut Ui)) {
+        if self.ui.available_width() < FIELD_NARROW && !help_text.is_empty() {
+            self.next();
+            stacked_row(self.ui, label, help_text, control);
+        } else {
+            self.row(label, help_text, control);
+        }
+    }
+
+    /// [`Group::field`] with a switch. True when it was flipped.
+    pub fn switch(&mut self, label: &str, help_text: &str, on: &mut bool) -> bool {
+        if self.ui.available_width() < FIELD_NARROW {
+            // A switch is small enough to stay beside its name: the name and
+            // help keep all the room but the switch's.
+            self.next();
+            toggle_row(self.ui, label, help_text, on)
+        } else {
+            self.toggle(label, help_text, on)
+        }
+    }
+
     /// A switch on a row of its own. True when it was flipped.
     pub fn toggle(&mut self, label: &str, help_text: &str, on: &mut bool) -> bool {
         let mut changed = false;
@@ -569,6 +604,12 @@ fn group_with<R>(ui: &mut Ui, title: &str, tone: Tone, head: impl FnOnce(&mut Ui
 /// A group of settings under a title. `add` puts rows in the [`Group`].
 pub fn group<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Group) -> R) -> R {
     group_with(ui, title, Tone::Plain, |_| {}, add)
+}
+
+/// A group with `head` at the right of its title: a count, a badge, a button
+/// for the whole group.
+pub fn headed_group<R>(ui: &mut Ui, title: &str, head: impl FnOnce(&mut Ui), add: impl FnOnce(&mut Group) -> R) -> R {
+    group_with(ui, title, Tone::Plain, head, add)
 }
 
 /// A group of things that cannot be undone, edged in red in either look.
