@@ -69,6 +69,9 @@ pub struct Settings {
     pub low_battery_popup_seconds: u16,
     /// Whether it is a Windows notification, too or instead.
     pub low_battery_system_notification: bool,
+    /// Show a mouse's DPI and profile changes on screen for a moment
+    /// (issue #60). An experiment, so off unless switched on.
+    pub osd: bool,
 }
 
 impl Default for Settings {
@@ -97,6 +100,7 @@ impl Default for Settings {
             low_battery_popup: true,
             low_battery_popup_seconds: 10,
             low_battery_system_notification: false,
+            osd: false,
         }
     }
 }
@@ -148,6 +152,8 @@ mod tests {
         assert!(!settings.close_to_tray);
         assert_eq!(settings.language, Lang::Ru);
         assert!(settings.check_updates && settings.auto_switch);
+        assert!(!settings.osd, "on-screen hints stay off until asked for");
+        assert!(!Settings::default().osd);
     }
 
     #[test]

@@ -901,4 +901,8 @@ pub const RU: &[(&str, &str)] = &[
     ("Discussions", "Обсуждения"),
     ("Upstream", "Апстрим"),
     ("The Linux driver this is a port of.", "Драйвер для Linux, портом которого является этот проект."),
+
+    // -- on-screen hints ---------------------------------------------------------------
+    ("DPI and profile hint", "Подсказка о DPI и профиле"),
+    ("Profile {}", "Профиль {}"),
 ];

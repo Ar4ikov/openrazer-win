@@ -15,6 +15,17 @@ uses [semantic versioning](https://semver.org/).
   button there opens the poll in the project's Discussions. Every page follows
   the choice.
 
+- **Experimental: Studio can show a mouse's DPI and profile changes on
+  screen.** When the DPI button or the clutch changes the DPI, a small hint
+  near the bottom of the screen shows the new DPI for a moment, with a bar up
+  to the mouse's maximum; switching the onboard profile shows "Profile 2". The
+  mouse reports a DPI change by itself in normal mode, and the daemon reads it
+  without sending anything to the mouse or putting it in driver mode, only
+  while Studio asks. A profile switch comes from Studio's existing check of the
+  active profile, so its hint can be up to two seconds late. It is off by
+  default and has been tested on the emulator only, not on a real mouse
+  (issue #60).
+
 ### Changed
 
 - **Settings are split into sections**, picked in a menu down the left:

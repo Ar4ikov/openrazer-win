@@ -879,4 +879,8 @@ pub const ZH: &[(&str, &str)] = &[
     ("Discussions", "讨论区"),
     ("Upstream", "上游项目"),
     ("The Linux driver this is a port of.", "本项目移植自的 Linux 驱动。"),
+
+    // -- on-screen hints ---------------------------------------------------------------
+    ("DPI and profile hint", "DPI 与配置文件提示"),
+    ("Profile {}", "配置文件 {}"),
 ];

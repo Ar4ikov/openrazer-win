@@ -336,6 +336,7 @@ impl eframe::App for App {
         }
         self.low_battery.check(&self.settings, &snap);
         self.low_battery.show(ctx, &self.settings);
+        super::osd::show(ctx, &self.settings, &snap); // On-screen DPI and profile hints (issue #60).
         // In the tray (or minimized) nothing is seen, so draw nothing: a page
         // that animates would otherwise keep asking for frames (issue #28).
         // Restoring the window brings a frame of its own.
