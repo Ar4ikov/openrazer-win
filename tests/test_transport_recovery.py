@@ -1,15 +1,20 @@
-"""A control handle that dies, and sleep.
+"""A control handle that dies, a device shared with another program, and sleep.
 
-Issue #60: after sleep or hibernation Windows may hand a device out again at
-the same path, and a handle opened before stays dead.
+Issue #59: OpenRGB, driving a Basilisk V3 Pro with its own Razer support,
+streamed lighting frames into the same reply buffer the daemon reads, and
+every try of a scroll-mode write read back a frame's reply. Issue #60: after
+sleep or hibernation Windows may hand a device out again at the same path,
+and a handle opened before stays dead.
 """
 from __future__ import annotations
+
+import logging
 
 import pytest
 
 from openrazer_win.core import transport as transport_module
 from openrazer_win.core.device import DeviceError
-from openrazer_win.core.transport import Transport
+from openrazer_win.core.transport import ForeignReplyError, Transport
 from openrazer_win.daemon import server as server_module
 from openrazer_win.daemon.server import DaemonService
 from openrazer_win.hid.base import HidError
@@ -70,6 +75,55 @@ def test_reset_opens_a_fresh_handle_on_the_next_transfer():
     transport.reset()
     transport.send_payload(serial_request())
     assert backend.opened == 2
+
+
+class SharedHandle(FakeHidHandle):
+    """A device another program keeps writing lighting frames to."""
+
+    def get_feature_report(self, length: int, report_id: int = 0x00) -> bytes:
+        frame = get_razer_report(0x0F, 0x03, 0x2C)
+        frame.transaction_id = 0x1F
+        return (b'\x00' + frame.pack())[:length].ljust(length, b'\x00')
+
+
+class SharedBackend(FakeHidBackend):
+    def open(self, info):
+        return SharedHandle(self.devices[0])
+
+
+def test_replies_to_another_programs_commands_are_named_as_such(caplog):
+    fake = FakeRazerDevice(MOUSE_PID, 'Mouse')
+    transport = Transport(SharedBackend([fake]), fake.info, wait_us=0)
+    with caplog.at_level(logging.WARNING, logger='openrazer_win.core.transport'):
+        with pytest.raises(ForeignReplyError) as caught:
+            transport.send_payload(get_razer_report(0x02, 0x14, 0x03))
+        with pytest.raises(ForeignReplyError):
+            transport.send_payload(get_razer_report(0x02, 0x14, 0x03))
+    assert 'another program' in str(caught.value)
+    assert 'class=0x0f id=0x03' in str(caught.value)
+    warnings = [r for r in caplog.records if 'did not send' in r.getMessage()]
+    assert len(warnings) == 1, 'the log says so once, not on every failure'
+
+
+def test_one_stale_reply_among_good_ones_is_not_called_another_program():
+    fake = FakeRazerDevice(MOUSE_PID, 'Mouse')
+    calls = {'n': 0}
+
+    class OnceStale(FakeHidHandle):
+        def get_feature_report(self, length, report_id=0x00):
+            calls['n'] += 1
+            if calls['n'] == 1:
+                frame = get_razer_report(0x0F, 0x03, 0x2C)
+                return (b'\x00' + frame.pack())[:length].ljust(length, b'\x00')
+            return super().get_feature_report(length, report_id)
+
+    class Backend(FakeHidBackend):
+        def open(self, info):
+            return OnceStale(self.devices[0])
+
+    transport = Transport(Backend([fake]), fake.info, wait_us=0)
+    response = transport.send_payload(serial_request())
+    assert response.command_id == 0x82
 
 
 # -- sleep ------------------------------------------------------------------

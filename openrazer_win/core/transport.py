@@ -44,11 +44,22 @@ RETRY_DELAY = 0.010
 #: than this between SET_REPORT and GET_REPORT even when the driver says 600us.
 MIN_WAIT = 0.001
 
+#: How often, at most, the log says another program is talking to a device.
+FOREIGN_WARNING_INTERVAL = 600.0
 
 
 class DeviceNotFound(Exception):
     """No HID collection on this machine matches the request."""
 
+
+class ForeignReplyError(RazerReportError):
+    """Every try was answered with the reply to some other command.
+
+    The device keeps one reply buffer, and a GET_REPORT reads whatever is in it.
+    The daemon holds its lock across all its tries, so nothing of its own can
+    come in between; another program writing to the same device can (issue #59:
+    OpenRGB, with its own Razer support, streaming lighting frames).
+    """
 
 
 def is_control_interface(info: HidDeviceInfo) -> bool:
@@ -167,6 +178,7 @@ class Transport:
         self._handle = None
         self._argb_handle = None
         self._kraken_handle = None
+        self._foreign_warned_at: Optional[float] = None
 
     # -- lifecycle ---------------------------------------------------------
     def open(self) -> None:
@@ -193,6 +205,38 @@ class Transport:
             except Exception:  # noqa: BLE001 - it is being thrown away
                 logger.debug('error closing a failed handle', exc_info=True)
 
+    def _warn_foreign(self, response: RazerReport) -> None:
+        now = time.monotonic()
+        if (self._foreign_warned_at is not None
+                and now - self._foreign_warned_at < FOREIGN_WARNING_INTERVAL):
+            return
+        self._foreign_warned_at = now
+        logger.warning(
+            '%s (%04x:%04x) keeps answering commands this daemon did not send (%s): another '
+            'program is most likely talking to it at the same time, such as OpenRGB with its '
+            'own Razer support, Razer Synapse or SignalRGB. Close it, or let it reach the '
+            'device through the daemon (OpenRGB: untick its Razer devices and connect its '
+            'SDK Client to the daemon)', self.info.product or 'device', self.info.vendor_id,
+            self.info.product_id, response.describe())
+
+    def close(self) -> None:
+        with self._lock:
+            for attribute in ('_handle', '_argb_handle', '_kraken_handle'):
+                handle = getattr(self, attribute)
+                if handle is not None:
+                    try:
+                        handle.close()
+                    except Exception:  # pragma: no cover - best effort
+                        logger.debug('error closing %s', attribute, exc_info=True)
+                    setattr(self, attribute, None)
+
+    def __enter__(self):
+        self.open()
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
     # -- transfers ---------------------------------------------------------
     def send_payload(self, request: RazerReport,
                      want_response: bool = True) -> Optional[RazerReport]:
@@ -209,6 +253,8 @@ class Transport:
             self.open()
             last_error: Optional[Exception] = None
             response: Optional[RazerReport] = None
+            # Tries that got a reply, and those whose reply was to another command.
+            answered = foreign = 0
 
             for attempt in range(MAX_ATTEMPTS, 0, -1):
                 try:
@@ -231,7 +277,11 @@ class Transport:
                     time.sleep(RETRY_DELAY)
                     continue
 
+                answered += 1
                 if not request.matches(response):
+                    if (response.command_class, response.command_id) != (
+                            request.command_class, request.command_id):
+                        foreign += 1
                     last_error = RazerReportError(
                         'response does not match request: {0}'.format(response.describe()))
                     time.sleep(RETRY_DELAY)
@@ -254,6 +304,13 @@ class Transport:
                     break  # retrying an unsupported command never helps
                 time.sleep(RETRY_DELAY)
 
+            if answered and foreign == answered and response is not None:
+                self._warn_foreign(response)
+                raise ForeignReplyError(
+                    'the device kept answering a command this daemon did not send ({0}): '
+                    'another program is most likely talking to it at the same time, such '
+                    'as OpenRGB with its own Razer support, Razer Synapse or '
+                    'SignalRGB'.format(response.describe()))
             if isinstance(last_error, RazerReportError):
                 raise last_error
             raise RazerReportError(

@@ -26,6 +26,14 @@ uses [semantic versioning](https://semver.org/).
   plugged in: lighting, driver mode, poll rate and the keys it handles
   (issue #60).
 
+- **A device that another program is also talking to says so.** When OpenRGB
+  drives a mouse with its own Razer support, its lighting frames land in the
+  same reply buffer the daemon reads, and a setting failed with "response does
+  not match request". The error now says that another program is most likely
+  talking to the device and names the usual ones, and the daemon's log says
+  it too, once every ten minutes at most; before, the log had nothing
+  (issue #59).
+
 ## [1.7.5] - 2026-12-07
 
 ### Fixed
