@@ -234,6 +234,8 @@ class DaemonService:
         start-up before it was even listening.  A failure is not final -- the
         device is tried again on a back-off until it takes.
         """
+        # It is given its DPI back: the mouse reports that, and no button was pressed.
+        self.osd.host_wrote(device.serial)
         try:
             handled = self.keys is not None and self.keys.attach(device)
             device.enter_driver_mode(keys_handled=handled)
@@ -256,6 +258,8 @@ class DaemonService:
             logger.log(level, 'could not set up %s yet (%s); trying again in %.0fs',
                        device.name, error or type(error).__name__, delay)
             return False
+        finally:
+            self.osd.host_wrote(device.serial)
         if self._pending.pop(device, None) is not None:
             logger.info('%s is set up', device.name)
         return True
@@ -828,6 +832,8 @@ class DaemonService:
 
     def _switch(self, device, profile: dict) -> None:
         """Put `profile` on `device` and make it the one the device follows."""
+        # A profile may carry a DPI, which the mouse then reports as changed.
+        self.osd.host_wrote(device.serial)
         with self._lock:
             try:
                 apply_profile(device, self.persistence, profile)
@@ -852,6 +858,7 @@ class DaemonService:
                 # change would save that mixture into it.
                 self.persistence.save()
                 self.profiles.activate(device.serial, profile['name'])
+                self.osd.host_wrote(device.serial)
 
     def rpc_profile_load(self, serial: str, name: str) -> dict:
         device = self._device(serial)

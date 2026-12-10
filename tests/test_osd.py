@@ -11,7 +11,7 @@ from openrazer_win.core.persistence import Persistence
 from openrazer_win.daemon.protocol import INVALID_PARAMS, RpcError
 from openrazer_win.daemon.server import DaemonServer, DaemonService
 from openrazer_win.hid.fake import FakeHidBackend, FakeRazerDevice
-from openrazer_win.keys.osd import RING, OsdWatch, parse_dpi
+from openrazer_win.keys.osd import HOST_ECHO, RING, OsdWatch, parse_dpi
 
 BASILISK_V3 = 0x0099
 BLACKWIDOW_CHROMA = 0x0203
@@ -40,6 +40,8 @@ def rig(tmp_path):
                             persistence=Persistence(str(tmp_path / 'p.json')),
                             enable_effects=False)
     service.start()
+    # Setting the mouse up gave it its DPI back: what came after that is its echo.
+    time.sleep(HOST_ECHO + 0.05)
     yield service, fake, keyboard
     service.stop()
 
@@ -137,6 +139,20 @@ def test_the_dpi_the_host_writes_is_marked_as_its_own(rig):
     assert [(e['x'], e['host']) for e in got['events']] == [(2400, True)]
 
 
+def test_a_profile_or_a_set_up_that_gives_a_dpi_back_is_marked_too(rig):
+    service, fake, _ = rig
+    fake.state.echo_dpi = True
+    device = next(d for d in service.manager.devices if d.type == 'mouse')
+    service.rpc_call(device.serial, 'set_dpi', [1200, 1200])
+    service.rpc_profile_create(device.serial, 'Work')
+    start = service.rpc_osd_events()
+    service.rpc_call(device.serial, 'set_dpi', [3000, 3000])
+    service.rpc_profile_load(device.serial, 'Work')
+    service._initialise(device)        # as after the PC slept
+    got = events_after(service, start['seq'], 2)
+    assert got['events'] and all(e['host'] for e in got['events'])
+
+
 def test_the_mice_are_let_go_once_nobody_asks(tmp_path):
     fake = mouse()
     service = DaemonService(backend=FakeHidBackend([fake]),
@@ -156,7 +172,8 @@ def test_the_mice_are_let_go_once_nobody_asks(tmp_path):
         watch.sync()          # the hot-plug poll
         assert watch.watching == []
         # The reader thread ends and gives the report back to whoever reads next.
-        time.sleep(0.7)
+        assert wait_for(lambda: not any(t.name.startswith('osd-') and t.is_alive()
+                                        for t in threading.enumerate()))
         fake.report_dpi(800)
         time.sleep(0.2)
         assert fake.input_reports.qsize() == 1
