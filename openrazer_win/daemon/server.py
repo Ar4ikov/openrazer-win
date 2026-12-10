@@ -642,6 +642,10 @@ class DaemonService:
             if echoes:
                 # The mouse reports the DPI it was given, too: that is no button press.
                 self.osd.host_wrote(device.serial)
+        if method == 'get_dpi':
+            # The DPI the mouse has now: a report that only repeats it, as
+            # after a wake, is no button press.
+            self.osd.dpi_read(device.serial, result)
         self.persistence.save()
         self._keep_in_profile(device)
         return result

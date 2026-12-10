@@ -153,6 +153,30 @@ def test_a_profile_or_a_set_up_that_gives_a_dpi_back_is_marked_too(rig):
     assert got['events'] and all(e['host'] for e in got['events'])
 
 
+def test_a_wake_that_repeats_the_dpi_is_marked_same(rig):
+    service, fake, _ = rig
+    start = service.rpc_osd_events()
+    fake.report_dpi(1600)              # the DPI button
+    fake.report_dpi(1600)              # the mouse wakes from its own sleep
+    got = events_after(service, start['seq'], 2)
+    assert [(e['x'], e['host'], e['same']) for e in got['events']] == [
+        (1600, False, False), (1600, False, True)]
+
+
+def test_the_dpi_a_client_read_is_known_before_any_report(rig):
+    service, fake, _ = rig
+    serial = next(d.serial for d in service.manager.devices if d.type == 'mouse')
+    start = service.rpc_osd_events()
+    x, y = service.rpc_call(serial, 'get_dpi')    # as Studio's worker does
+    fake.report_dpi(x, y)              # a wake before any button press
+    got = events_after(service, start['seq'], 1)
+    assert [(e['host'], e['same']) for e in got['events']] == [(False, True)]
+    # A different DPI is a change again.
+    fake.report_dpi(x * 2, y * 2)
+    got = events_after(service, got['seq'], 1)
+    assert [(e['x'], e['same']) for e in got['events']] == [(x * 2, False)]
+
+
 def test_the_mice_are_let_go_once_nobody_asks(tmp_path):
     fake = mouse()
     service = DaemonService(backend=FakeHidBackend([fake]),

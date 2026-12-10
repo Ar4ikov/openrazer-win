@@ -8,6 +8,10 @@ Seen in normal mode on a Viper V4 Pro, a Naga V2 Pro and a Naga V3 Pro by
 rztray (MIT), RazerTux (GPL-2.0) and neuron; upstream's driver does not parse
 it.  On the Basilisk V3 it is not confirmed yet.  The report says no stage,
 only the DPI, and it also comes after a wake and after the host writes a DPI.
+So an event is tagged ``host`` when it follows a DPI write of ours, and
+``same`` when it repeats the DPI last known for that mouse -- from its last
+report, or from a ``get_dpi`` a client made anyway -- as a wireless mouse
+waking from its own sleep does.  Neither is a button press.
 
 Reading it is passive: nothing is sent to the mouse, and the mouse stays in
 normal mode.  Driver mode would hand its DPI and profile buttons to the host
@@ -100,11 +104,13 @@ class OsdWatch:
         self._failed: dict = {}
         #: serial -> when the host last wrote a DPI to it.
         self._writes: dict = {}
+        #: serial -> the DPI it was last known to have, ``(x, y)``.
+        self._last: dict = {}
 
     # -- what clients see ----------------------------------------------------
     def events(self, since: Optional[int] = None) -> dict:
         """DPI changes after ``since``: ``{seq, events: [{seq, serial, kind, x, y,
-        time, host}]}``.  A first call, without ``since``, only gets ``seq``, so a
+        time, host, same}]}``.  A first call, without ``since``, only gets ``seq``, so a
         client does not show a change made before it looked.  Every call keeps
         the mice read for :data:`IDLE` seconds more."""
         with self._lock:
@@ -121,6 +127,17 @@ class OsdWatch:
         follows is tagged ``host`` rather than taken for a button press."""
         with self._lock:
             self._writes[serial] = self._clock()
+
+    def dpi_read(self, serial: str, dpi) -> None:
+        """A client read `serial`'s DPI.  Nothing is sent for this: it is the
+        answer to a call made anyway, kept so a report that repeats it is
+        tagged ``same``."""
+        try:
+            x, y = (int(v) for v in dpi)
+        except (TypeError, ValueError):
+            return
+        with self._lock:
+            self._last[serial] = (x, y)
 
     @property
     def watching(self) -> list:
@@ -149,9 +166,10 @@ class OsdWatch:
             for serial in list(self._failed):
                 if serial not in mice:
                     del self._failed[serial]
-            for serial in list(self._writes):
-                if serial not in mice:
-                    del self._writes[serial]
+            for table in (self._writes, self._last):
+                for serial in list(table):
+                    if serial not in mice:
+                        del table[serial]
             todo = [d for s, d in mice.items() if s not in self._watches]
         for device in todo:
             self._open(device)
@@ -237,7 +255,10 @@ class OsdWatch:
         with self._lock:
             wrote = self._writes.get(serial)
             host = wrote is not None and self._clock() - wrote <= HOST_ECHO
+            # A wireless mouse waking from its own sleep reports the DPI it had.
+            same = self._last.get(serial) == tuple(dpi)
+            self._last[serial] = tuple(dpi)
             self._seq += 1
             self._events.append({'seq': self._seq, 'serial': serial, 'kind': 'dpi',
                                  'x': dpi[0], 'y': dpi[1], 'time': self._wall(),
-                                 'host': host})
+                                 'host': host, 'same': same})

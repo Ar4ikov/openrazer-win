@@ -138,8 +138,9 @@ fn follow(shared: &'static Shared) {
 }
 
 /// The DPI changes in one answer the mouse made itself. None on the first
-/// answer, which only finds the place to start from, and none the daemon
-/// marks as the echo of a DPI Studio set.
+/// answer, which only finds the place to start from; none the daemon marks as
+/// the echo of a DPI Studio set (`host`); and none that only repeat the DPI
+/// the mouse already had (`same`), as a wireless mouse does when it wakes.
 fn parse(answer: &Value, started: bool) -> Vec<Hint> {
     if !started {
         return Vec::new();
@@ -148,7 +149,7 @@ fn parse(answer: &Value, started: bool) -> Vec<Hint> {
         .as_array()
         .map(|list| {
             list.iter()
-                .filter(|e| e["kind"] == "dpi" && e["host"] != true)
+                .filter(|e| e["kind"] == "dpi" && e["host"] != true && e["same"] != true)
                 .filter_map(|e| Some(Hint { serial: e["serial"].as_str()?.to_string(), kind: Kind::Dpi(e["x"].as_i64()?, e["y"].as_i64()?) }))
                 .collect()
         })
@@ -259,6 +260,15 @@ mod tests {
             { "seq": 5, "serial": "A", "kind": "dpi", "x": 3200, "y": 1600 },
         ] });
         assert_eq!(parse(&answer, true), vec![Hint { serial: "A".into(), kind: Kind::Dpi(3200, 1600) }]);
+    }
+
+    #[test]
+    fn a_wake_that_repeats_the_dpi_is_no_hint() {
+        let answer = json!({ "seq": 7, "events": [
+            { "seq": 6, "serial": "A", "kind": "dpi", "x": 1600, "y": 1600, "host": false, "same": true },
+            { "seq": 7, "serial": "A", "kind": "dpi", "x": 3200, "y": 3200, "host": false, "same": false },
+        ] });
+        assert_eq!(parse(&answer, true), vec![Hint { serial: "A".into(), kind: Kind::Dpi(3200, 3200) }]);
     }
 
     #[test]

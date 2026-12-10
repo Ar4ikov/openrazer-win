@@ -23,9 +23,12 @@ uses [semantic versioning](https://semver.org/).
   mouse reports a DPI change by itself in normal mode, and the daemon reads it
   without sending anything to the mouse or putting it in driver mode, only
   while Studio asks. A profile switch comes from Studio's existing check of the
-  active profile, so its hint can be up to two seconds late. It is off by
-  default and has been tested on the emulator only, not on a real mouse
-  (issue #60).
+  active profile, so its hint can be up to two seconds late. A report that
+  only repeats the DPI the mouse already had, as when a wireless mouse wakes,
+  shows nothing. It is off by default and has no switch in Settings yet: to
+  try it, close Studio, set `"osd": true` in
+  `%LOCALAPPDATA%\openrazer-win\studio\settings.json` and start Studio again.
+  Tested on the emulator only, not on a real mouse (issue #60).
 
 ### Changed
 
