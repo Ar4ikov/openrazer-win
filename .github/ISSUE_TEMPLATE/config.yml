@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Ask a question
+    url: https://github.com/Ar4ikov/openrazer-win/discussions/categories/q-a
+    about: Setting up, using Studio, the command line or the API. Issues are for things that are broken.
+  - name: Suggest an idea
+    url: https://github.com/Ar4ikov/openrazer-win/discussions/categories/ideas
+    about: A feature or an integration you would like. Others can vote for it there.
   - name: Report a security problem privately
     url: https://github.com/Ar4ikov/openrazer-win/security/advisories/new
     about: Vulnerabilities and anything malicious you found in the code or a release. Not a public issue, please.

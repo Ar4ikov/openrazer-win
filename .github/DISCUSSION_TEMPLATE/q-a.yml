@@ -1,0 +1,31 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Questions about setting things up, using Studio, the command line or the API. English, Russian and Chinese are all fine.
+        If something is broken, an issue is better: it is tracked until it is fixed.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the bottom left of Studio, or by `openrazer-win --version`.
+      placeholder: "1.7.5"
+    validations:
+      required: false
+  - type: input
+    id: devices
+    attributes:
+      label: Devices
+      placeholder: "Basilisk V3 Pro over its receiver"
+    validations:
+      required: false
+  - type: markdown
+    attributes:
+      value: |
+        A report helps with most questions: Studio › Settings › Save a report…, or `openrazer-win doctor`. It holds versions, devices and the daemon's log; read it before attaching.

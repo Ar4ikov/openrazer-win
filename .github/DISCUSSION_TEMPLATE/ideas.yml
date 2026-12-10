@@ -1,0 +1,30 @@
+title: "Idea: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One idea per discussion, please, so that others can vote for it with 👍 and say how they would use it.
+        English, Russian and Chinese are all fine. If your device is not detected or misbehaves, open an issue instead: that needs a report from it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What should it do?
+      description: What you would see or press, and what would happen.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What for?
+      description: What you do today instead, or why you can't.
+    validations:
+      required: false
+  - type: input
+    id: devices
+    attributes:
+      label: Which devices?
+      description: The devices you would use it with, if it is about devices.
+      placeholder: "Basilisk V3 Pro, BlackWidow V4 Pro"
+    validations:
+      required: false
