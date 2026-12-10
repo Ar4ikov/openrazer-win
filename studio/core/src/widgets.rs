@@ -1,6 +1,7 @@
 //! The pieces every page is built from: a small design system.
 //!
-//! Layout: [`page_header`], [`panel`] (a bordered box with a title row),
+//! Layout: [`page_header`], [`panel`] and [`group`] (drawn in the current
+//! [`look`]: a card, or a heading over hairlines),
 //! [`row`] (label and help on the left, the control on the right),
 //! [`divider`], [`columns`], [`equalise`].
 //! Actions: [`Button`] (primary, secondary, ghost, danger) and [`IconButton`].
@@ -15,8 +16,10 @@
 use crate::theme::{self, ACCENT, ACCENT_DIM, ACCENT_HI, BORDER, BORDER_HI, BORDER_HOVER, CONTROL_H, CONTROL_H_SM, DANGER, ON_ACCENT, RADIUS, RADIUS_SM, SURFACE, SURFACE_ACTIVE, SURFACE_HI, SURFACE_HOVER, TEXT, TEXT_DIM, TEXT_FAINT, WELL};
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, FontId, Frame, Galley, Id, Layout, Margin, Rect, Response, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, WidgetText};
+use std::cell::Cell;
 use std::hash::Hash;
 use std::ops::RangeInclusive;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
 // -- text --------------------------------------------------------------------------------
@@ -97,41 +100,15 @@ fn panel_frame() -> Frame {
     Frame::new().fill(SURFACE).stroke(Stroke::new(1.0_f32, BORDER)).corner_radius(CornerRadius::same(RADIUS))
 }
 
-/// A bordered box holding one group of settings, under a title row.
+/// One group of settings under a title: a card, or a heading over a hairline,
+/// as the [`look`] has it.
 pub fn panel<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     panel_with(ui, title, |_| {}, add)
 }
 
 /// A panel with actions on the right of its title row.
 pub fn panel_with<R>(ui: &mut Ui, title: &str, actions: impl FnOnce(&mut Ui), add: impl FnOnce(&mut Ui) -> R) -> R {
-    panel_frame()
-        .show(ui, |ui| {
-            let width = ui.available_width();
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if !title.is_empty() {
-                ui.allocate_ui_with_layout(vec2(width, 44.0), Layout::left_to_right(Align::Center), |ui| {
-                    ui.set_min_size(vec2(width, 44.0));
-                    ui.add_space(theme::PAD as f32);
-                    section_title(ui, title);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        ui.add_space(10.0);
-                        actions(ui);
-                    });
-                });
-                divider(ui);
-            }
-            Frame::new()
-                .inner_margin(Margin::same(theme::PAD))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 8.0;
-                    add(ui)
-                })
-                .inner
-        })
-        .inner
+    boxed(ui, title, Tone::Plain, actions, |ui, _| add(ui))
 }
 
 /// A panel without a title: tiles, empty states.
@@ -145,10 +122,31 @@ pub fn plain_panel<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// Below this width a [`row`] puts its control under its name and help.
+const NARROW: f32 = 500.0;
+
 /// One setting: its name (and a line of help under it) on the left, its
 /// control on the right. The control column starts at the same x on every row.
 pub fn row(ui: &mut Ui, label: &str, help_text: &str, control: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
+    if width < NARROW && !help_text.is_empty() {
+        // A column too narrow for both: the help would wrap into a tall strip
+        // beside the control. The name and its help across, the control under.
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.add(egui::Label::new(RichText::new(label).size(14.0).color(TEXT)).wrap());
+                help(ui, help_text);
+            });
+            ui.allocate_ui_with_layout(vec2(width, CONTROL_H), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_size(vec2(width, CONTROL_H));
+                ui.spacing_mut().item_spacing.x = 8.0;
+                control(ui);
+            });
+        });
+        return;
+    }
     let label_width = (width * 0.38).clamp(110.0, theme::LABEL_W);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = theme::GAP;
@@ -194,6 +192,608 @@ pub fn fact(ui: &mut Ui, label: &str, value: &str) {
     row(ui, label, "", |ui| {
         ui.add(egui::Label::new(RichText::new(value).color(TEXT_DIM)).truncate());
     });
+}
+
+// -- looks ------------------------------------------------------------------------------------
+//
+// Studio has two looks while people vote on which to keep (a poll in the
+// project's Discussions): a list, with headings and hairlines and no boxes, as
+// Linear's settings are; and cards, a box for each group with its commands in a
+// strip along the bottom, as Vercel's are. Pages are built from the same pieces
+// -- panels, groups, rows -- and the look decides how those are drawn, so a page
+// is written once and follows the setting.
+
+/// How Studio draws its groups.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Look {
+    /// Headings and hairlines, no boxes.
+    #[default]
+    List,
+    /// A box for each group, its commands along the bottom.
+    Cards,
+}
+
+static LOOK: AtomicU8 = AtomicU8::new(0);
+
+/// Draw in `look` from now on. Set once a frame, from the settings.
+pub fn set_look(look: Look) {
+    LOOK.store(look as u8, Ordering::Relaxed);
+}
+
+/// The look pages are drawn in.
+pub fn look() -> Look {
+    if LOOK.load(Ordering::Relaxed) == Look::Cards as u8 {
+        Look::Cards
+    } else {
+        Look::List
+    }
+}
+
+/// The room every settings row keeps at its right end for its control, so
+/// that help text wraps at the same width on every row of a page.
+pub const SLOT_W: f32 = 300.0;
+/// How far a card's contents sit in from its edge.
+const CARD_PAD: i8 = 20;
+/// The strip along the bottom of a card that holds its commands.
+const FOOTER: Color32 = Color32::from_rgb(0x17, 0x19, 0x1B);
+const DANGER_EDGE: Color32 = Color32::from_rgb(0x5A, 0x2A, 0x30);
+const DANGER_FOOTER: Color32 = Color32::from_rgb(0x1F, 0x15, 0x17);
+
+/// The width a page of settings reads best at, in the current look: a list
+/// narrower, as there are no boxes to hold the eye.
+pub fn reading_width(ui: &Ui) -> f32 {
+    ui.available_width().min(match look() {
+        Look::List => 680.0,
+        Look::Cards => 780.0,
+    })
+}
+
+/// A column [`reading_width`] wide, at the left.
+pub fn reading_column<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let width = reading_width(ui);
+    ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing = vec2(theme::SPACING, theme::GAP);
+        add(ui)
+    })
+    .inner
+}
+
+/// Whether a group is ordinary or holds what cannot be undone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tone {
+    Plain,
+    Danger,
+}
+
+/// A group's title, with `head` right-aligned in the same row.
+fn title_row(ui: &mut Ui, title: &str, tone: Tone, indent: f32, height: f32, head: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(vec2(width, height), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_size(vec2(width, height));
+        ui.add_space(indent);
+        let colour = if tone == Tone::Danger { DANGER } else { TEXT };
+        ui.label(RichText::new(title).font(theme::bold(15.0)).color(colour));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.add_space(indent);
+            head(ui);
+        });
+    });
+}
+
+/// The frame of a panel or a group in the current look. `head` goes at the
+/// right of its title row; `add` draws the inside and is told, through the
+/// cell, whether it ended with a strip of commands.
+fn boxed<R>(ui: &mut Ui, title: &str, tone: Tone, head: impl FnOnce(&mut Ui), add: impl FnOnce(&mut Ui, &Cell<bool>) -> R) -> R {
+    let footer = Cell::new(false);
+    match look() {
+        Look::Cards => {
+            let edge = if tone == Tone::Danger { DANGER_EDGE } else { BORDER };
+            Frame::new()
+                .fill(SURFACE)
+                .stroke(Stroke::new(1.0_f32, edge))
+                .corner_radius(CornerRadius::same(RADIUS))
+                .inner_margin(Margin::same(1))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    if !title.is_empty() {
+                        title_row(ui, title, tone, (CARD_PAD - 1) as f32, 52.0, head);
+                    }
+                    let top = if title.is_empty() { CARD_PAD - 1 } else { 0 };
+                    Frame::new()
+                        .inner_margin(Margin { left: CARD_PAD - 1, right: CARD_PAD - 1, top, bottom: 0 })
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.spacing_mut().item_spacing.y = 10.0;
+                            let inner = add(ui, &footer);
+                            if !footer.get() {
+                                ui.add_space(8.0);
+                            }
+                            inner
+                        })
+                        .inner
+                })
+                .inner
+        }
+        Look::List => {
+            let body = |ui: &mut Ui, indent: f32| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if !title.is_empty() {
+                    ui.add_space(8.0);
+                    title_row(ui, title, tone, indent, 36.0, head);
+                    divider(ui);
+                }
+                ui.add_space(10.0);
+                ui.spacing_mut().item_spacing.y = 10.0;
+                let inner = add(ui, &footer);
+                ui.add_space(4.0);
+                inner
+            };
+            if tone == Tone::Danger {
+                // The one box in the list look: where nothing can be undone.
+                Frame::new()
+                    .stroke(Stroke::new(1.0_f32, DANGER_EDGE))
+                    .corner_radius(CornerRadius::same(RADIUS))
+                    .inner_margin(Margin { left: 16, right: 16, top: 0, bottom: 8 })
+                    .show(ui, |ui| body(ui, 0.0))
+                    .inner
+            } else {
+                ui.vertical(|ui| body(ui, 0.0)).inner
+            }
+        }
+    }
+}
+
+/// How a group stands, in a word, with a light: on, off, or something wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    On,
+    Off,
+    Problem,
+    /// Neither on nor off: always there, or built in.
+    Plain,
+}
+
+impl Standing {
+    pub fn colour(self) -> Color32 {
+        match self {
+            Standing::On => ACCENT,
+            Standing::Off => TEXT_FAINT,
+            Standing::Problem => theme::WARN,
+            Standing::Plain => theme::INFO,
+        }
+    }
+}
+
+/// A light and a few words in a pill: how something stands.
+pub fn state_pill(ui: &mut Ui, standing: Standing, text: &str) -> Response {
+    let text = galley(ui, text, theme::body(12.0), TEXT_DIM, 0.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(text.size().x + 30.0, 24.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect(rect, CornerRadius::same(12), SURFACE_HI, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+    painter.circle_filled(pos2(rect.left() + 12.0, rect.center().y), 3.5, standing.colour());
+    painter.galley(pos2(rect.left() + 21.0, rect.center().y - text.size().y / 2.0), text, TEXT_DIM);
+    response
+}
+
+/// The rows of one group; see [`group`].
+pub struct Group<'u> {
+    pub ui: &'u mut Ui,
+    rows: usize,
+    tone: Tone,
+    footer: &'u Cell<bool>,
+}
+
+impl Group<'_> {
+    /// A hairline before every row but the first.
+    fn next(&mut self) {
+        if self.rows > 0 {
+            divider(self.ui);
+        }
+        self.rows += 1;
+    }
+
+    /// What the group is for, before its first row: a line or two.
+    pub fn intro(&mut self, text: &str) {
+        self.ui.add(egui::Label::new(RichText::new(text).size(13.0).color(TEXT_DIM)).wrap());
+    }
+
+    /// One setting: its name and help on the left, `control` at the right end.
+    pub fn row(&mut self, label: &str, help_text: &str, control: impl FnOnce(&mut Ui)) {
+        self.row_wide(label, help_text, SLOT_W, control);
+    }
+
+    /// A row whose control needs more room than most, `slot` wide.
+    pub fn row_wide(&mut self, label: &str, help_text: &str, slot: f32, control: impl FnOnce(&mut Ui)) {
+        self.next();
+        setting_row(self.ui, label, help_text, slot, control);
+    }
+
+    /// A switch on a row of its own. True when it was flipped.
+    pub fn toggle(&mut self, label: &str, help_text: &str, on: &mut bool) -> bool {
+        let mut changed = false;
+        self.row(label, help_text, |ui| changed = toggle(ui, on).changed());
+        changed
+    }
+
+    /// A value to read, not change. It has no help, so it may take more room.
+    pub fn value(&mut self, label: &str, value: &str) {
+        self.row_wide(label, "", 560.0, |ui| {
+            ui.add(egui::Label::new(RichText::new(value).color(TEXT_DIM)).truncate());
+        });
+    }
+
+    /// Several values at once: a grid of cells in a card, a row each in a list.
+    pub fn facts(&mut self, facts: &[(&str, String)]) {
+        match look() {
+            Look::List => {
+                for (label, value) in facts {
+                    self.value(label, value);
+                }
+            }
+            Look::Cards => {
+                self.next();
+                fact_grid(self.ui, facts);
+            }
+        }
+    }
+
+    /// Anything else, on a row of its own across the group.
+    pub fn custom<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
+        self.next();
+        add(self.ui)
+    }
+
+    /// More about the row above: muted, after an (i).
+    pub fn note(&mut self, text: &str) {
+        note(self.ui, theme::icon::INFO, TEXT_FAINT, text);
+    }
+
+    /// Something wrong with the row above, in the warning colour.
+    pub fn warning(&mut self, text: &str) {
+        note(self.ui, theme::icon::WARNING, theme::WARN, text);
+    }
+
+    /// Commands for the whole group: the strip along the bottom of a card, or
+    /// a row of their own in a list. The first one added is at the right.
+    /// Always the last thing in the group.
+    pub fn actions(&mut self, add: impl FnOnce(&mut Ui)) {
+        self.footer("", add);
+    }
+
+    /// [`Group::actions`] with a word about them at the left.
+    pub fn footer(&mut self, hint: &str, add: impl FnOnce(&mut Ui)) {
+        self.footer.set(true);
+        match look() {
+            Look::Cards => {
+                let ui = &mut *self.ui;
+                ui.add_space(6.0);
+                let width = ui.available_width();
+                let (rect, _) = ui.allocate_exact_size(vec2(width, 52.0), Sense::hover());
+                let side = (CARD_PAD - 1) as f32;
+                let strip = Rect::from_min_max(pos2(rect.left() - side, rect.top()), pos2(rect.right() + side, rect.bottom()));
+                let (fill, edge) = if self.tone == Tone::Danger { (DANGER_FOOTER, DANGER_EDGE) } else { (FOOTER, BORDER) };
+                let round = RADIUS.saturating_sub(1);
+                ui.painter().rect_filled(strip, CornerRadius { nw: 0, ne: 0, sw: round, se: round }, fill);
+                ui.painter().hline(strip.x_range(), strip.top(), Stroke::new(1.0_f32, edge));
+                commands(ui, rect, hint, TEXT_DIM, add);
+            }
+            Look::List => {
+                self.next();
+                let ui = &mut *self.ui;
+                let width = ui.available_width();
+                let (rect, _) = ui.allocate_exact_size(vec2(width, CONTROL_H), Sense::hover());
+                commands(ui, rect, hint, TEXT_FAINT, add);
+            }
+        }
+    }
+}
+
+/// Buttons right-aligned in `rect`, a hint at its left.
+fn commands(ui: &mut Ui, rect: Rect, hint: &str, colour: Color32, add: impl FnOnce(&mut Ui)) {
+    let mut strip = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::right_to_left(Align::Center)));
+    strip.spacing_mut().item_spacing.x = 8.0;
+    add(&mut strip);
+    if !hint.is_empty() {
+        strip.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.add(egui::Label::new(RichText::new(hint).size(12.5).color(colour)).truncate());
+        });
+    }
+}
+
+/// Values in cells, as many to a line as fit at 150 points each.
+fn fact_grid(ui: &mut Ui, facts: &[(&str, String)]) {
+    if facts.is_empty() {
+        return;
+    }
+    let width = ui.available_width();
+    let per_line = ((width / 150.0) as usize).clamp(1, facts.len().min(4));
+    let lines = facts.len().div_ceil(per_line);
+    let cell = vec2(width / per_line as f32, 58.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, cell.y * lines as f32), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_stroke(rect, CornerRadius::same(RADIUS_SM + 1), Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+    for line in 1..lines {
+        painter.hline(rect.x_range(), rect.top() + cell.y * line as f32, Stroke::new(1.0_f32, BORDER));
+    }
+    for (index, (label, value)) in facts.iter().enumerate() {
+        let (line, column) = (index / per_line, index % per_line);
+        let min = rect.min + vec2(cell.x * column as f32, cell.y * line as f32);
+        if column > 0 {
+            painter.vline(min.x, min.y..=min.y + cell.y, Stroke::new(1.0_f32, BORDER));
+        }
+        let room = cell.x - 28.0;
+        painter.galley(min + vec2(14.0, 11.0), galley_fit(ui, label, theme::body(12.0), TEXT_FAINT, room), TEXT_FAINT);
+        painter.galley(min + vec2(14.0, 29.0), galley_fit(ui, value, theme::body(14.0), TEXT, room), TEXT);
+    }
+}
+
+/// A note: an icon, then text in the same colour that wraps under itself, not
+/// under the icon.
+pub fn note(ui: &mut Ui, glyph: &str, colour: Color32, text: &str) {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.add(egui::Label::new(RichText::new(glyph).font(theme::icon_font(13.0)).color(colour)));
+        ui.add(egui::Label::new(RichText::new(text).size(12.5).color(colour)).wrap());
+    });
+}
+
+/// One settings row: `label` with its help under it on the left, `control`
+/// right-aligned in a slot `slot` wide (at least [`SLOT_W`], so help wraps
+/// alike). Controls are added right to left: the first is at the edge.
+pub fn setting_row(ui: &mut Ui, label: &str, help_text: &str, slot: f32, control: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    let slot = slot.max(SLOT_W).min(width * 0.62);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::GAP;
+        label_column(ui, (width - slot - theme::GAP).max(80.0), label, help_text);
+        ui.allocate_ui_with_layout(vec2(slot, CONTROL_H), Layout::right_to_left(Align::Center), |ui| {
+            ui.set_min_size(vec2(slot, CONTROL_H));
+            ui.spacing_mut().item_spacing.x = 8.0;
+            control(ui);
+        });
+    });
+}
+
+fn group_with<R>(ui: &mut Ui, title: &str, tone: Tone, head: impl FnOnce(&mut Ui), add: impl FnOnce(&mut Group) -> R) -> R {
+    boxed(ui, title, tone, head, |ui, footer| {
+        let mut group = Group { ui, rows: 0, tone, footer };
+        add(&mut group)
+    })
+}
+
+/// A group of settings under a title. `add` puts rows in the [`Group`].
+pub fn group<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Group) -> R) -> R {
+    group_with(ui, title, Tone::Plain, |_| {}, add)
+}
+
+/// A group of things that cannot be undone, edged in red in either look.
+pub fn danger_group<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Group) -> R) -> R {
+    group_with(ui, title, Tone::Danger, |_| {}, add)
+}
+
+/// A group with how it stands at the right of its title and, when `on` is
+/// given, the switch for the whole of it beside that. True when flipped.
+pub fn switched_group<R>(ui: &mut Ui, title: &str, standing: Standing, state: &str, on: Option<&mut bool>, add: impl FnOnce(&mut Group) -> R) -> (bool, R) {
+    let mut flipped = false;
+    let inner = group_with(
+        ui,
+        title,
+        Tone::Plain,
+        |ui| {
+            if let Some(on) = on {
+                flipped = toggle(ui, on).changed();
+            }
+            if !state.is_empty() {
+                state_pill(ui, standing, state);
+            }
+        },
+        add,
+    );
+    (flipped, inner)
+}
+
+/// One thing in a catalogue: an integration, a device.
+pub struct Tile<'a> {
+    pub glyph: &'a str,
+    pub title: &'a str,
+    pub text: &'a str,
+    pub standing: Standing,
+    pub state: &'a str,
+}
+
+/// A heading over a catalogue or a run of groups: a hairline under it in a list.
+pub fn caption(ui: &mut Ui, title: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.label(RichText::new(title).font(theme::bold(15.0)).color(TEXT));
+        if look() == Look::List {
+            divider(ui);
+        }
+    });
+}
+
+/// Things to open, each with how it stands: a grid of cards, or rows with
+/// hairlines between them. The index of the one clicked.
+pub fn tiles(ui: &mut Ui, tiles: &[Tile]) -> Option<usize> {
+    match look() {
+        Look::Cards => tile_grid(ui, tiles),
+        Look::List => tile_rows(ui, tiles),
+    }
+}
+
+/// A square with an icon in it: the face of an integration.
+fn glyph_square(painter: &egui::Painter, rect: Rect, glyph: &str, size: f32) {
+    painter.rect(rect, CornerRadius::same(RADIUS), SURFACE_HI, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+    painter.text(rect.center(), Align2::CENTER_CENTER, glyph, theme::icon_font(size), ACCENT);
+}
+
+/// A [`state_pill`] painted with its right end at `right`.
+fn paint_pill(ui: &Ui, right: egui::Pos2, standing: Standing, text: &str) -> Rect {
+    let text = galley(ui, text, theme::body(12.0), TEXT_DIM, 0.0);
+    let rect = Rect::from_min_max(pos2(right.x - text.size().x - 30.0, right.y - 12.0), pos2(right.x, right.y + 12.0));
+    let painter = ui.painter();
+    painter.rect(rect, CornerRadius::same(12), SURFACE_HI, Stroke::new(1.0_f32, BORDER), StrokeKind::Inside);
+    painter.circle_filled(pos2(rect.left() + 12.0, rect.center().y), 3.5, standing.colour());
+    painter.galley(pos2(rect.left() + 21.0, rect.center().y - text.size().y / 2.0), text, TEXT_DIM);
+    rect
+}
+
+/// `text` wrapped to `width`, two lines at most.
+fn two_lines(ui: &Ui, text: &str, size: f32, colour: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::default();
+    job.append(text, 0.0, TextFormat { font_id: theme::body(size), color: colour, ..Default::default() });
+    job.wrap = TextWrapping { max_width: width.max(8.0), max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
+    ui.fonts(|f| f.layout_job(job))
+}
+
+fn tile_grid(ui: &mut Ui, tiles: &[Tile]) -> Option<usize> {
+    let width = ui.available_width();
+    let gap = theme::GAP;
+    let per_line = ((width + gap) / (250.0 + gap)).floor().clamp(1.0, 3.0) as usize;
+    let tile_w = (width - gap * (per_line - 1) as f32) / per_line as f32;
+    let height = 138.0;
+    let mut clicked = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = gap;
+        for (line, chunk) in tiles.chunks(per_line).enumerate() {
+            let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+            for (column, tile) in chunk.iter().enumerate() {
+                let index = line * per_line + column;
+                let r = Rect::from_min_size(rect.min + vec2(column as f32 * (tile_w + gap), 0.0), vec2(tile_w, height));
+                let response = ui.interact(r, ui.id().with(("tile", index)), Sense::click());
+                let hovered = response.hovered();
+                let edge = if hovered { BORDER_HI } else { BORDER };
+                ui.painter().rect(r, CornerRadius::same(RADIUS), if hovered { SURFACE_HOVER } else { SURFACE }, Stroke::new(1.0_f32, edge), StrokeKind::Inside);
+                glyph_square(ui.painter(), Rect::from_min_size(r.min + vec2(18.0, 18.0), vec2(38.0, 38.0)), tile.glyph, 18.0);
+                if !tile.state.is_empty() {
+                    paint_pill(ui, pos2(r.right() - 16.0, r.top() + 30.0), tile.standing, tile.state);
+                }
+                let title = galley_fit(ui, tile.title, theme::bold(15.0), TEXT, tile_w - 36.0);
+                ui.painter().galley(r.min + vec2(18.0, 70.0), title, TEXT);
+                let text = two_lines(ui, tile.text, 12.5, TEXT_DIM, tile_w - 36.0);
+                ui.painter().galley(r.min + vec2(18.0, 94.0), text, TEXT_DIM);
+                if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    clicked = Some(index);
+                }
+            }
+        }
+    });
+    clicked
+}
+
+fn tile_rows(ui: &mut Ui, tiles: &[Tile]) -> Option<usize> {
+    let width = ui.available_width();
+    let mut clicked = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (index, tile) in tiles.iter().enumerate() {
+            if index > 0 {
+                divider(ui);
+            }
+            let (rect, response) = ui.allocate_exact_size(vec2(width, 66.0), Sense::click());
+            let hovered = response.hovered();
+            if hovered {
+                ui.painter().rect_filled(rect.shrink2(vec2(0.0, 3.0)), CornerRadius::same(RADIUS_SM), SURFACE);
+            }
+            glyph_square(ui.painter(), Rect::from_center_size(pos2(rect.left() + 26.0, rect.center().y), vec2(34.0, 34.0)), tile.glyph, 16.0);
+            let chevron = pos2(rect.right() - 14.0, rect.center().y);
+            ui.painter().text(chevron, Align2::CENTER_CENTER, theme::icon::CHEVRON_RIGHT, theme::icon_font(12.0), if hovered { TEXT } else { TEXT_FAINT });
+            let pill = if tile.state.is_empty() { chevron.x - 14.0 } else { paint_pill(ui, pos2(chevron.x - 18.0, rect.center().y), tile.standing, tile.state).left() };
+            let room = pill - rect.left() - 56.0 - 16.0;
+            let title = galley_fit(ui, tile.title, theme::bold(14.5), TEXT, room);
+            ui.painter().galley(pos2(rect.left() + 56.0, rect.center().y - 19.0), title, TEXT);
+            let text = galley_fit(ui, tile.text, theme::body(12.5), TEXT_DIM, room);
+            ui.painter().galley(pos2(rect.left() + 56.0, rect.center().y + 2.0), text, TEXT_DIM);
+            if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                clicked = Some(index);
+            }
+        }
+    });
+    clicked
+}
+
+/// The top of a page about one thing from a catalogue: the way back to
+/// `parent`, its icon, name and a line about it, how it stands, and its switch
+/// when `on` is given. Returns whether the way back was clicked, and whether
+/// the switch was flipped.
+pub fn detail_header(ui: &mut Ui, parent: &str, tile: &Tile, on: Option<&mut bool>) -> (bool, bool) {
+    let mut back = false;
+    let mut flipped = false;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 10.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let mut job = LayoutJob::default();
+            job.append(theme::icon::BACK, 0.0, TextFormat { font_id: theme::icon_font(11.0), color: TEXT_DIM, valign: Align::Center, ..Default::default() });
+            job.append(&format!("  {parent}"), 0.0, TextFormat { font_id: theme::body(13.0), color: TEXT_DIM, valign: Align::Center, ..Default::default() });
+            let response = ui.add(egui::Label::new(job).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+            if response.hovered() {
+                ui.painter().hline(response.rect.x_range(), response.rect.bottom(), Stroke::new(1.0_f32, TEXT_DIM));
+            }
+            back = response.clicked();
+            ui.label(RichText::new("/").size(13.0).color(TEXT_FAINT));
+            ui.label(RichText::new(tile.title).size(13.0).color(TEXT));
+        });
+        let width = ui.available_width();
+        ui.allocate_ui_with_layout(vec2(width, 60.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_size(vec2(width, 60.0));
+            ui.spacing_mut().item_spacing.x = 14.0;
+            let (square, _) = ui.allocate_exact_size(vec2(56.0, 56.0), Sense::hover());
+            glyph_square(ui.painter(), square, tile.glyph, 24.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                if let Some(on) = on {
+                    flipped = toggle(ui, on).changed();
+                }
+                if !tile.state.is_empty() {
+                    state_pill(ui, tile.standing, tile.state);
+                }
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.add_space(8.0);
+                    ui.add(egui::Label::new(RichText::new(tile.title).font(theme::bold(21.0)).color(TEXT)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tile.text).size(13.0).color(TEXT_DIM)).truncate());
+                });
+            });
+        });
+    });
+    (back, flipped)
+}
+
+/// The sections of a page down its left side, drawn as the main menu is, a
+/// size smaller. True when another was chosen.
+pub fn side_nav<T: PartialEq + Copy>(ui: &mut Ui, items: &[(T, &str, &str)], current: &mut T) -> bool {
+    let mut changed = false;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for (value, glyph, label) in items {
+            let selected = *current == *value;
+            let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+            let hovered = response.hovered();
+            let painter = ui.painter();
+            if selected {
+                painter.rect_filled(rect, CornerRadius::same(RADIUS_SM), SURFACE_HI);
+                painter.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), CornerRadius::same(2), ACCENT);
+            } else if hovered {
+                painter.rect_filled(rect, CornerRadius::same(RADIUS_SM), SURFACE);
+            }
+            let tint = if selected { ACCENT } else if hovered { TEXT } else { TEXT_DIM };
+            painter.text(pos2(rect.left() + 20.0, rect.center().y), Align2::CENTER_CENTER, *glyph, theme::icon_font(14.0), tint);
+            let text = galley_fit(ui, label, theme::body(13.5), TEXT, rect.width() - 48.0);
+            let colour = if selected || hovered { TEXT } else { TEXT_DIM };
+            ui.painter().galley_with_override_text_color(pos2(rect.left() + 38.0, rect.center().y - text.size().y / 2.0), text, colour);
+            if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !selected {
+                *current = *value;
+                changed = true;
+            }
+        }
+    });
+    changed
 }
 
 /// Two columns side by side, `split` of the width to the first; one above

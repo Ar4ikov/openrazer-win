@@ -6,7 +6,27 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Two layouts for Studio, and a vote on which to keep.** *List* draws
+  groups as headings over thin lines, as Linear's settings are; *Cards* puts
+  each group in a box with its buttons in a strip along the bottom, as
+  Vercel's are. Switch between them at the top of *Settings*; the *Vote*
+  button there opens the poll in the project's Discussions. Every page follows
+  the choice.
+
 ### Changed
+
+- **Settings are split into sections**, picked in a menu down the left:
+  General, Startup and tray, Notifications, Daemon, Maintenance, About.
+  Repairing Studio is under Maintenance, with resetting its settings and
+  uninstalling it in a red "Danger zone" at the end.
+
+- **Integrations are a catalogue.** Each integration has a tile (or a row, in
+  the list layout) saying how it stands, and opens a page of its own with its
+  switch at the top, its settings, and how it works and what it cannot do
+  beside them. A search field filters the catalogue and the ideas not built
+  yet.
 
 - **The *Buttons* tab and the README say more exactly why a button press can't
   be traced to its device.** They used to say Windows doesn't tell which mouse

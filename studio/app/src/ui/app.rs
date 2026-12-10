@@ -83,6 +83,10 @@ pub struct App {
     pub device_ui: super::device::DeviceUi,
     pub lighting: super::lighting::LightingUi,
     pub macros: super::macros::MacrosUi,
+    /// Which section of Settings is open.
+    pub settings_ui: super::settings::SettingsUi,
+    /// The integration whose page is open, and what the catalogue is searched for.
+    pub integrations_ui: super::integrations::IntegrationsUi,
     pub arts: super::canvas::Arts,
     pub updates: Updater,
     pub notes: super::updates::NotesCache,
@@ -106,9 +110,11 @@ pub struct App {
 /// screenshot of the window once the daemon has answered, then exits.
 /// `OPENRAZER_STUDIO_PAGE` picks the page: `home`, `devices:0:performance`,
 /// `lighting:0:studio`, `macros` (`macros:0` with the first library macro
-/// open), `integrations`, `settings`, `updates` (`updates:downloading`,
+/// open), `integrations` (`integrations:chroma` with that integration's page
+/// open), `settings` (`settings:daemon` on that section), `updates` (`updates:downloading`,
 /// `updates:ready`, `updates:installing` or `updates:failed` as if that were
 /// happening, over the releases kept in `updates.json`).
+/// `OPENRAZER_STUDIO_SCROLL` scrolls the page down that many points first.
 struct Capture {
     path: std::path::PathBuf,
     page: String,
@@ -198,6 +204,8 @@ impl App {
             hide_frames: if background && tray_ok { 4 } else { 0 },
             capture,
             macros_opened: None,
+            settings_ui: Default::default(),
+            integrations_ui: Default::default(),
         }
     }
 
@@ -302,6 +310,7 @@ fn quit() {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        widgets::set_look(self.settings.look);
         if self.hide_frames > 0 {
             self.hide_frames -= 1;
             shell::hide();
@@ -582,6 +591,12 @@ impl App {
             if let (Page::Updates, Some(state)) = (page, parts.get(1)) {
                 self.updates.pretend(state);
             }
+            if let (Page::Settings, Some(section)) = (page, parts.get(1)) {
+                self.settings_ui.open(section);
+            }
+            if let (Page::Integrations, Some(which)) = (page, parts.get(1)) {
+                self.integrations_ui.open(which);
+            }
             if let Some(device) = parts.get(1).and_then(|i| i.parse::<usize>().ok()).and_then(|i| snap.devices.get(i)) {
                 self.selected = Some(device.serial.clone());
             }
@@ -730,8 +745,17 @@ pub fn fit(size: egui::Vec2, bounds: egui::Vec2) -> egui::Vec2 {
 }
 
 /// A scrolling page body, with room at the bottom.
+///
+/// `OPENRAZER_STUDIO_SCROLL=px`, with a capture, starts it scrolled that far
+/// down: a window is no taller than the screen, and a long page goes on below.
 pub fn scroll(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui)) {
-    egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).show(ui, |ui| {
+    let mut area = egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]);
+    if std::env::var_os("OPENRAZER_STUDIO_CAPTURE").is_some() {
+        if let Some(offset) = std::env::var("OPENRAZER_STUDIO_SCROLL").ok().and_then(|s| s.parse::<f32>().ok()) {
+            area = area.vertical_scroll_offset(offset);
+        }
+    }
+    area.show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = theme::GAP;
         add(ui);
         ui.add_space(12.0);

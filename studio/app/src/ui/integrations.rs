@@ -1,183 +1,285 @@
-//! Integrations: what works today, with its switches, and what is still to come.
+//! Integrations: what besides Studio can light the devices.
 //!
-//! Nothing here pretends to work. Each tile says plainly whether it works now
-//! or is only an idea, and asks for a vote, so what gets built next is what
-//! people actually want.
+//! A catalogue first, as the integration pages of web apps are: a tile (or a
+//! row, in the list look) for each integration with how it stands, then the
+//! ideas not built yet. Each integration opens a page of its own: its switch
+//! in the header, its settings in the main column, how it works and its limits
+//! beside them. Nothing here pretends to work: an idea is listed as an idea,
+//! with a way to vote for it.
 
 use super::app::{scroll, App};
 use crate::chroma;
 use crate::worker::{Command, Snapshot};
-use egui::{vec2, CornerRadius, Frame, Margin, RichText, Sense, Stroke};
+use egui::{CornerRadius, Frame, Margin, RichText, Stroke};
 use openrazer_studio_core::install::REPOSITORY;
-use openrazer_studio_core::theme::{self, icon, ACCENT, BORDER, SURFACE, SURFACE_HI, TEXT, TEXT_DIM};
-use openrazer_studio_core::widgets::Button;
+use openrazer_studio_core::theme::{self, icon, BORDER, TEXT, TEXT_DIM};
+use openrazer_studio_core::widgets::{Button, Group, Standing, Tile};
 use openrazer_studio_core::{t, tf, widgets};
 use serde_json::Value;
 use std::path::Path;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Status {
-    Ready,
-    Idea,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which {
+    Games,
+    OpenRgb,
+    Accent,
+    Music,
+    Developers,
 }
 
-struct Item {
+const ALL: [Which; 5] = [Which::Games, Which::OpenRgb, Which::Accent, Which::Music, Which::Developers];
+
+#[derive(Default)]
+pub struct IntegrationsUi {
+    /// The integration whose page is open; the catalogue when none.
+    pub shown: Option<Which>,
+    pub search: String,
+}
+
+impl IntegrationsUi {
+    /// Open an integration's page by the name the screenshot hook uses.
+    pub fn open(&mut self, name: &str) {
+        self.shown = match name {
+            "chroma" | "games" => Some(Which::Games),
+            "openrgb" => Some(Which::OpenRgb),
+            "accent" => Some(Which::Accent),
+            "music" => Some(Which::Music),
+            "api" | "developers" => Some(Which::Developers),
+            _ => None,
+        };
+    }
+}
+
+/// Where an idea is suggested or voted for: the Ideas category of Discussions.
+fn ideas_link(title: &str) -> String {
+    format!("{REPOSITORY}/discussions/new?category=ideas&title=Integration:%20{}", title.replace(' ', "%20"))
+}
+
+/// Integrations that are only ideas so far: (name, what it would do).
+fn ideas() -> [(&'static str, &'static str); 8] {
+    [
+        ("Discord", t("Calls, mentions and a muted microphone shown on the keyboard.")),
+        (t("Screen ambience"), t("Devices glowing in the colours at the edges of the screen.")),
+        ("OBS Studio", t("A key that lights up while recording or streaming.")),
+        (t("Notifications"), t("A flash for a low battery, a message, or a finished download.")),
+        ("Philips Hue", t("Room lights matching the desk.")),
+        ("Nanoleaf", t("Panels on the wall in step with the keyboard.")),
+        ("WLED", t("LED strips behind the monitor or desk.")),
+        ("Home Assistant", t("Devices and effects as switches and lights in a smart home.")),
+    ]
+}
+
+/// Whether the running daemon has the integration `name` and, if so, whether
+/// it is on. None from a daemon older than the integration.
+fn known(status: &Value, name: &str) -> Option<bool> {
+    status[name].is_object().then(|| status[name]["enabled"] == true)
+}
+
+/// What the catalogue and the header say of an integration.
+struct Face {
     glyph: &'static str,
-    name: &'static str,
+    title: &'static str,
     text: &'static str,
-    status: Status,
+    standing: Standing,
+    state: String,
+    /// Whether it is on, for those the daemon switches; None for the others,
+    /// and for a daemon too old to have it.
+    on: Option<bool>,
 }
 
-fn apps() -> Vec<Item> {
-    vec![
-        Item { glyph: icon::MUSIC, name: t("Music and sound"), text: t("Keys that pulse with whatever is playing."), status: Status::Ready },
-        Item { glyph: icon::CHAT, name: "Discord", text: t("Calls, mentions and a muted microphone shown on the keyboard."), status: Status::Idea },
-        Item { glyph: icon::SCREEN, name: t("Screen ambience"), text: t("Devices glowing in the colours at the edges of the screen."), status: Status::Idea },
-        Item { glyph: icon::RECORD, name: "OBS Studio", text: t("A key that lights up while recording or streaming."), status: Status::Idea },
-        Item { glyph: icon::BELL, name: t("Notifications"), text: t("A flash for a low battery, a message, or a finished download."), status: Status::Idea },
-    ]
+impl Face {
+    fn tile(&self) -> Tile<'_> {
+        Tile { glyph: self.glyph, title: self.title, text: self.text, standing: self.standing, state: &self.state }
+    }
 }
 
-fn devices() -> Vec<Item> {
-    vec![
-        Item { glyph: icon::BULB, name: "Philips Hue", text: t("Room lights matching the desk."), status: Status::Idea },
-        Item { glyph: icon::BULB, name: "Nanoleaf", text: t("Panels on the wall in step with the keyboard."), status: Status::Idea },
-        Item { glyph: icon::BULB, name: "WLED", text: t("LED strips behind the monitor or desk."), status: Status::Idea },
-        Item { glyph: icon::HOMEAUTO, name: "Home Assistant", text: t("Devices and effects as switches and lights in a smart home."), status: Status::Idea },
-    ]
+/// How a switched integration stands, by what the daemon says of it.
+fn switched(have: Option<bool>, problem: Option<String>, running: String) -> (Standing, String) {
+    match (have, problem) {
+        (None, _) => (Standing::Problem, t("Needs a newer daemon").to_string()),
+        (Some(false), _) => (Standing::Off, t("Off").to_string()),
+        (Some(true), Some(problem)) => (Standing::Problem, problem),
+        (Some(true), None) => (Standing::On, running),
+    }
+}
+
+fn face(which: Which, status: &Value) -> Face {
+    match which {
+        Which::Games => {
+            let chroma = &status["chroma"];
+            let have = known(status, "chroma");
+            let blocked = have == Some(true) && chroma["listening"] != true && chroma["error"].is_string();
+            let running = chroma["showing"].as_str().map_or_else(|| t("Ready").to_string(), |game| tf("Showing {}", &[&game]));
+            let (standing, state) = switched(have, blocked.then(|| t("Port taken").to_string()), running);
+            Face { glyph: icon::GAME, title: t("Games with Razer Chroma"), text: t("Games made for Razer Chroma light your devices as they would with Synapse."), standing, state, on: have }
+        }
+        Which::OpenRgb => {
+            let openrgb = &status["openrgb"];
+            let have = known(status, "openrgb");
+            let port = openrgb["port"].as_u64().unwrap_or(6742);
+            let busy = have == Some(true) && openrgb["listening"] != true && openrgb["error"].is_string();
+            let clients: Vec<&str> = openrgb["clients"].as_array().map(|c| c.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            let running = if clients.is_empty() { tf("Port {} · nothing connected", &[&port]) } else { tf("Port {} · {}", &[&port, &clients.join(", ")]) };
+            let (standing, state) = switched(have, busy.then(|| tf("Port {} in use", &[&port])), running);
+            Face { glyph: icon::PALETTE, title: "OpenRGB", text: t("OpenRGB and programs built on its SDK see and light every device here."), standing, state, on: have }
+        }
+        Which::Accent => {
+            let have = known(status, "accent");
+            let (standing, state) = switched(have, None, t("On").to_string());
+            Face { glyph: icon::SCREEN, title: t("Windows accent colour"), text: t("Every device in the colour Windows is set to, following it when it changes."), standing, state, on: have }
+        }
+        Which::Music => Face { glyph: icon::MUSIC, title: t("Music and sound"), text: t("Keys that pulse with whatever is playing."), standing: Standing::Plain, state: t("Built in").to_string(), on: None },
+        Which::Developers => {
+            let running = openrazer_studio_core::rpc::Endpoint::read().is_some();
+            let (standing, state) = if running { (Standing::On, t("Running")) } else { (Standing::Off, t("Not running")) };
+            Face { glyph: icon::CODE, title: t("For your own scripts"), text: t("The daemon's local API, for Python and the command line."), standing, state: state.to_string(), on: None }
+        }
+    }
 }
 
 pub fn page(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
-    widgets::page_header(ui, t("Integrations"), t("Most of this is still to come: vote for what should come first."), |ui| {
-        widgets::link_button(ui, t("Suggest an integration"), &format!("{REPOSITORY}/issues/new?title=Integration:%20&labels=integration"));
+    match app.integrations_ui.shown {
+        Some(which) => detail(app, ui, snap, which),
+        None => catalogue(app, ui, snap),
+    }
+}
+
+fn catalogue(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
+    widgets::page_header(ui, t("Integrations"), t("What else can light your devices: games, OpenRGB, Windows and your own scripts."), |ui| {
+        widgets::link_button(ui, t("Suggest an integration"), &ideas_link(""));
     });
+    let width = ui.available_width().min(1080.0);
+    ui.allocate_ui_with_layout(egui::vec2(width, 0.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        widgets::text_field(ui, &mut app.integrations_ui.search, t("Search integrations"), 320.0);
+    });
+    ui.add_space(theme::GAP);
+    let query = app.integrations_ui.search.trim().to_lowercase();
+    let matches = |title: &str, text: &str| query.is_empty() || title.to_lowercase().contains(&query) || text.to_lowercase().contains(&query);
+    let faces: Vec<(Which, Face)> = ALL.iter().map(|&w| (w, face(w, &snap.integrations))).filter(|(_, f)| matches(f.title, f.text)).collect();
+    let ideas: Vec<(&str, &str)> = ideas().into_iter().filter(|(name, text)| matches(name, text)).collect();
     scroll(ui, "integrations", |ui| {
-        widgets::columns(ui, 0.5, 860.0, |ui, column| {
-            if column == 0 {
-                games(app, ui, &snap.integrations);
-            } else {
-                accent(app, ui, &snap.integrations);
+        ui.allocate_ui_with_layout(egui::vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = theme::GAP;
+            if faces.is_empty() && ideas.is_empty() {
+                widgets::empty_state(ui, t("Nothing matches"), t("Try another word, or suggest the integration you are looking for."), |ui| {
+                    widgets::link_button(ui, t("Suggest an integration"), &ideas_link(&app.integrations_ui.search));
+                });
+                return;
+            }
+            if !faces.is_empty() {
+                widgets::caption(ui, t("Works now"));
+                let tiles: Vec<Tile> = faces.iter().map(|(_, f)| f.tile()).collect();
+                if let Some(index) = widgets::tiles(ui, &tiles) {
+                    app.integrations_ui.shown = Some(faces[index].0);
+                }
+            }
+            if !ideas.is_empty() {
+                ui.add_space(8.0);
+                widgets::group(ui, t("Ideas"), |g| {
+                    g.intro(t("Not built yet. Vote for what should come first, or suggest something else: each goes to the project's Discussions."));
+                    for (name, text) in &ideas {
+                        g.row(name, text, |ui| {
+                            widgets::link_button(ui, t("I want this"), &ideas_link(name));
+                        });
+                    }
+                });
             }
         });
-        openrgb(app, ui, &snap.integrations);
-        developers(ui);
-        grid(ui, "apps", t("Apps and games"), apps());
-        grid(ui, "devices", t("Other devices"), devices());
     });
 }
 
-/// A switch for one of the daemon's integrations, or why there is none:
-/// a daemon older than `since` has no such integration.
-fn switch(app: &mut App, ui: &mut egui::Ui, status: &Value, name: &str, since: &str, label: &str, help: &str) -> bool {
-    let mut on = status[name]["enabled"] == true;
-    let known = status[name].is_object();
-    widgets::row(ui, label, help, |ui| {
-        if !known {
-            ui.label(widgets::faint(tf("Needs the daemon from Studio {} or later, running", &[&since])));
-        } else if widgets::toggle(ui, &mut on).changed() {
-            app.send(Command::Integration { name: name.into(), enabled: on, port: None });
-        }
-    });
-    on
-}
-
-fn accent(app: &mut App, ui: &mut egui::Ui, status: &Value) {
-    widgets::panel_with(
-        ui,
-        t("Windows accent colour"),
-        |ui| {
-            widgets::badge(ui, t("Works now"), ACCENT);
-        },
-        |ui| {
-            widgets::help(ui, t("Every device in the colour Windows is set to, following it when it changes."));
-            let on = switch(app, ui, status, "accent", "1.6.0", t("Follow the accent colour"), t("While on, a new colour chosen in Windows' personalisation settings is put on every device."));
-            widgets::divider(ui);
-            widgets::row(ui, t("The colour now"), "", |ui| {
-                let colour = crate::accent::colour();
-                widgets::swatch(ui, colour, 26.0, false);
-                ui.label(widgets::dim(super::effects::hex(colour)));
+fn detail(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot, which: Which) {
+    let face = face(which, &snap.integrations);
+    let width = ui.available_width().min(1080.0);
+    let mut on = face.on.unwrap_or(false);
+    let (back, flipped) = ui
+        .allocate_ui_with_layout(egui::vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_width(width);
+            widgets::detail_header(ui, t("Integrations"), &face.tile(), face.on.map(|_| &mut on))
+        })
+        .inner;
+    if back {
+        app.integrations_ui.shown = None;
+        return;
+    }
+    if flipped {
+        let name = match which {
+            Which::Games => "chroma",
+            Which::OpenRgb => "openrgb",
+            _ => "accent",
+        };
+        app.send(Command::Integration { name: name.into(), enabled: on, port: None });
+    }
+    ui.add_space(theme::GAP);
+    let status = snap.integrations.clone();
+    scroll(ui, "integration", |ui| {
+        ui.allocate_ui_with_layout(egui::vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_width(width);
+            widgets::columns(ui, 0.62, 820.0, |ui, column| {
+                ui.spacing_mut().item_spacing.y = theme::GAP;
+                match (which, column) {
+                    (Which::Games, 0) => games(app, ui, &status),
+                    (Which::Games, _) => games_side(ui),
+                    (Which::OpenRgb, 0) => openrgb(app, ui, &status),
+                    (Which::OpenRgb, _) => openrgb_side(ui),
+                    (Which::Accent, 0) => accent(ui, &status),
+                    (Which::Accent, _) => accent_side(ui),
+                    (Which::Music, 0) => music(ui),
+                    (Which::Music, _) => {}
+                    (Which::Developers, 0) => developers(ui),
+                    (Which::Developers, _) => developers_side(ui),
+                }
             });
-            if !on {
-                widgets::help(ui, t("One device or one ear can follow it on its own too: choose Windows accent colour as its effect, under Lighting."));
-            }
-        },
-    );
+        });
+    });
+}
+
+/// A daemon without the integration: what to do about it, instead of settings.
+fn too_old(ui: &mut egui::Ui) {
+    widgets::group(ui, t("Not available"), |g| {
+        g.warning(t("The daemon running now is older than this integration. Restart it from Settings › Daemon; if it is still missing, update Studio."));
+    });
 }
 
 fn games(app: &mut App, ui: &mut egui::Ui, status: &Value) {
-    widgets::panel_with(
-        ui,
-        t("Games with Razer Chroma"),
-        |ui| {
-            widgets::badge(ui, t("Works now"), ACCENT);
-        },
-        |ui| {
-            widgets::help(ui, t("Games made for Razer Chroma light your devices as they would with Synapse: health, ammunition, the keys a game uses."));
-            let on = switch(app, ui, status, "chroma", "1.6.0", t("Let games light devices"), t("While a game shows something, it has the devices; when it closes, your own lighting comes back."));
-            let chroma = &status["chroma"];
-            if on {
-                if chroma["listening"] == true {
-                    let text = match chroma["showing"].as_str() {
-                        Some(game) => tf("Showing now: {}", &[&game]),
-                        None => t("Ready: no game is showing anything").to_string(),
-                    };
-                    widgets::status_dot(ui, ACCENT, &text);
-                } else if chroma["error"].is_string() {
-                    widgets::status_dot(ui, theme::WARN, t("Razer Synapse holds the port games look for. Close it, then switch this off and on again."));
-                }
-            }
-            widgets::divider(ui);
-            game_list(app, ui);
-            widgets::help(ui, t("Leave out games with anti-cheat, such as online shooters: it may take a file it does not know for a cheat. Games built on Razer's newer SDK check that the file is Razer's own, and light nothing here."));
-        },
-    );
+    let Some(on) = known(status, "chroma") else { return too_old(ui) };
+    let chroma = &status["chroma"];
+    if on && chroma["listening"] != true && chroma["error"].is_string() {
+        widgets::group(ui, t("Port taken"), |g| {
+            g.warning(t("Razer Synapse holds the port games look for. Close it, then switch this off and on again."));
+        });
+    }
+    widgets::group(ui, t("Games"), |g| game_list(app, g));
 }
 
-/// OpenRGB's SDK server, answered by the daemon: OpenRGB sees the devices here.
-fn openrgb(app: &mut App, ui: &mut egui::Ui, status: &Value) {
-    widgets::panel_with(
-        ui,
-        "OpenRGB",
-        |ui| {
-            widgets::badge(ui, t("Works now"), ACCENT);
-        },
-        |ui| {
-            widgets::help(ui, t("OpenRGB, and programs built on its SDK, see every device here and light it: key by key in Direct mode, or with one of the device's own effects."));
-            let on = switch(app, ui, status, "openrgb", "1.7.0", t("Let OpenRGB light devices"), t("While a program draws in Direct mode, it has the device; when it disconnects, your own lighting comes back. An effect it chooses, such as Static or Wave, is kept."));
-            let openrgb = &status["openrgb"];
-            if !openrgb.is_object() {
-                return;
-            }
-            let port = openrgb["port"].as_u64().unwrap_or(6742);
-            if on {
-                if openrgb["listening"] == true {
-                    let clients: Vec<&str> = openrgb["clients"].as_array().map(|c| c.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-                    let text = if clients.is_empty() {
-                        tf("Listening on port {}. Nothing is connected yet.", &[&port])
-                    } else {
-                        tf("Listening on port {}. Connected: {}", &[&port, &clients.join(", ")])
-                    };
-                    widgets::status_dot(ui, ACCENT, &text);
-                } else if openrgb["error"].is_string() {
-                    widgets::status_dot(ui, theme::WARN, &tf("Port {} is in use, most likely by OpenRGB's own SDK server. Stop that server, or choose another port below.", &[&port]));
-                }
-            }
-            widgets::divider(ui);
-            widgets::row(ui, t("Port"), t("In OpenRGB, add 127.0.0.1 and this port under SDK Client. 6742 is OpenRGB's own."), |ui| {
-                let mut value = port as f64;
-                if widgets::number_field(ui, "openrgb-port", &mut value, 1.0..=65535.0, 0, "", 90.0) {
-                    app.send(Command::Integration { name: "openrgb".into(), enabled: on, port: Some(value as u16) });
-                }
-            });
-            widgets::help(ui, t("In OpenRGB's settings, under Supported Devices, untick its Razer entries, so that no device is driven by two programs at once."));
-        },
-    );
-}
-
-fn game_list(app: &mut App, ui: &mut egui::Ui) {
+fn game_list(app: &mut App, g: &mut Group) {
     let available = chroma::available();
-    widgets::row(ui, t("Games"), t("Most games look for Razer's SDK beside their program, and find it only once it is put there."), |ui| {
-        if ui.add(Button::secondary(t("Add a game…")).icon(icon::ADD).enabled(available)).clicked() {
+    g.intro(t("Most games look for Razer's SDK beside their program, and find it only once it is put there."));
+    if !available {
+        g.warning(t("This build of Studio has no Chroma DLL to give games; the one installed from a release has."));
+    }
+    let mut removed = None;
+    for (index, game) in app.settings.chroma_games.iter().enumerate() {
+        let path = Path::new(game);
+        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| game.clone());
+        let given = chroma::given(path);
+        g.row(&name, game, |ui| {
+            if ui.add(Button::ghost(t("Remove")).icon(icon::DELETE)).clicked() {
+                removed = Some(index);
+            }
+        });
+        if !given {
+            g.warning(t("Updated or moved: add it again"));
+        }
+    }
+    if app.settings.chroma_games.is_empty() {
+        g.custom(|ui| {
+            ui.label(RichText::new(t("No games added yet.")).size(13.0).color(TEXT_DIM));
+        });
+    }
+    g.actions(|ui| {
+        if ui.add(Button::primary(t("Add a game…")).icon(icon::ADD).enabled(available)).clicked() {
             if let Some(path) = rfd::FileDialog::new().add_filter(t("Programs"), &["exe"]).set_title(t("Which game should light your devices?")).pick_file() {
                 match chroma::give(&path) {
                     Ok(()) => {
@@ -193,22 +295,6 @@ fn game_list(app: &mut App, ui: &mut egui::Ui) {
             }
         }
     });
-    if !available {
-        widgets::help(ui, t("This build of Studio has no Chroma DLL to give games; the one installed from a release has."));
-    }
-    let mut removed = None;
-    for (index, game) in app.settings.chroma_games.iter().enumerate() {
-        let path = Path::new(game);
-        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| game.clone());
-        widgets::row(ui, &name, game, |ui| {
-            if ui.add(Button::ghost(t("Remove")).icon(icon::DELETE).small()).clicked() {
-                removed = Some(index);
-            }
-            if !chroma::given(path) {
-                ui.label(widgets::faint(t("Updated or moved: add it again")));
-            }
-        });
-    }
     if let Some(index) = removed {
         let game = app.settings.chroma_games.remove(index);
         app.save_settings();
@@ -219,84 +305,105 @@ fn game_list(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-fn grid(ui: &mut egui::Ui, id: &str, title: &str, items: Vec<Item>) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 10.0;
-        widgets::section_title(ui, title);
-        let gap = theme::GAP;
-        let width = ui.available_width();
-        let columns = ((width + gap) / (300.0 + gap)).floor().clamp(1.0, 4.0) as usize;
-        let tile = ((width - gap * (columns as f32 - 1.0)) / columns as f32).floor();
-        for (r, row) in items.chunks(columns).enumerate() {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for item in row {
-                    ui.allocate_ui_with_layout(vec2(tile, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.set_width(tile);
-                        ui.spacing_mut().item_spacing.x = theme::SPACING;
-                        card(ui, item, egui::Id::new(("integration-row", id, r, columns)));
-                    });
-                }
-            });
-        }
+fn games_side(ui: &mut egui::Ui) {
+    widgets::group(ui, t("How it works"), |g| {
+        g.intro(t("Games made for Razer Chroma light your devices as they would with Synapse: health, ammunition, the keys a game uses."));
+        g.note(t("While a game shows something, it has the devices; when it closes, your own lighting comes back."));
+    });
+    widgets::group(ui, t("Limits"), |g| {
+        g.note(t("Leave out games with anti-cheat, such as online shooters: it may take a file it does not know for a cheat. Games built on Razer's newer SDK check that the file is Razer's own, and light nothing here."));
     });
 }
 
-fn card(ui: &mut egui::Ui, item: &Item, row: egui::Id) {
-    Frame::new().fill(SURFACE).stroke(Stroke::new(1.0_f32, BORDER)).corner_radius(CornerRadius::same(theme::RADIUS)).inner_margin(Margin::same(theme::PAD)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.spacing_mut().item_spacing.y = 8.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            let (rect, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
-            ui.painter().rect_filled(rect, CornerRadius::same(theme::RADIUS_SM), SURFACE_HI);
-            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, item.glyph, theme::icon_font(17.0), TEXT_DIM);
-            ui.label(RichText::new(item.name).font(theme::bold(14.5)).color(TEXT));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match item.status {
-                Status::Ready => {
-                    widgets::badge(ui, t("Works now"), ACCENT);
-                }
-                Status::Idea => {
-                    widgets::badge(ui, t("Idea"), TEXT_DIM);
-                }
-            });
+/// OpenRGB's SDK server, answered by the daemon: OpenRGB sees the devices here.
+fn openrgb(app: &mut App, ui: &mut egui::Ui, status: &Value) {
+    let Some(enabled) = known(status, "openrgb") else { return too_old(ui) };
+    let openrgb = &status["openrgb"];
+    let port = openrgb["port"].as_u64().unwrap_or(6742);
+    let busy = enabled && openrgb["listening"] != true && openrgb["error"].is_string();
+    widgets::group(ui, t("Connection"), |g| {
+        if busy {
+            g.warning(&tf("Port {} is in use, most likely by OpenRGB's own SDK server. Stop that server, or choose another port below.", &[&port]));
+        }
+        g.row(t("Port"), t("In OpenRGB, add 127.0.0.1 and this port under SDK Client. 6742 is OpenRGB's own."), |ui| {
+            let mut value = port as f64;
+            if widgets::number_field(ui, "openrgb-port", &mut value, 1.0..=65535.0, 0, "", 90.0) {
+                app.send(Command::Integration { name: "openrgb".into(), enabled, port: Some(value as u16) });
+            }
         });
-        ui.add(egui::Label::new(RichText::new(item.text).size(13.0).color(TEXT_DIM)).wrap());
-        let title = item.name.replace(' ', "%20");
-        // The vote sits at the bottom whatever the text above it says.
-        widgets::equalise(ui, row);
-        if item.status == Status::Ready {
-            ui.label(widgets::faint(t("Choose it as the effect, under Lighting.")));
-        } else {
-            widgets::link_button(ui, t("I want this"), &format!("{REPOSITORY}/issues/new?title=Integration:%20{title}&labels=integration"));
-        }
+        let clients: Vec<&str> = openrgb["clients"].as_array().map(|c| c.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        g.value(t("Connected"), &if clients.is_empty() { t("nothing").to_string() } else { clients.join(", ") });
+    });
+    widgets::group(ui, t("In OpenRGB"), |g| {
+        g.note(t("In OpenRGB's settings, under Supported Devices, untick its Razer entries, so that no device is driven by two programs at once."));
     });
 }
 
-/// The daemon's API, which is real today.
+fn openrgb_side(ui: &mut egui::Ui) {
+    widgets::group(ui, t("How it works"), |g| {
+        g.intro(t("OpenRGB, and programs built on its SDK, see every device here and light it: key by key in Direct mode, or with one of the device's own effects."));
+        g.note(t("While a program draws in Direct mode, it has the device; when it disconnects, your own lighting comes back. An effect it chooses, such as Static or Wave, is kept."));
+        g.actions(|ui| {
+            widgets::link_button(ui, "openrgb.org", "https://openrgb.org/");
+        });
+    });
+}
+
+fn accent(ui: &mut egui::Ui, status: &Value) {
+    if known(status, "accent").is_none() {
+        return too_old(ui);
+    }
+    widgets::group(ui, t("Colour"), |g| {
+        g.row(t("The colour now"), "", |ui| {
+            let colour = crate::accent::colour();
+            // Right to left: the code at the edge, the colour beside it.
+            ui.label(widgets::dim(super::effects::hex(colour)));
+            widgets::swatch(ui, colour, 26.0, false);
+        });
+        g.note(t("One device or one ear can follow it on its own too: choose Windows accent colour as its effect, under Lighting."));
+    });
+}
+
+fn accent_side(ui: &mut egui::Ui) {
+    widgets::group(ui, t("How it works"), |g| {
+        g.intro(t("Every device in the colour Windows is set to, following it when it changes."));
+    });
+}
+
+/// The Music effect: no switch here, it is chosen like any other effect.
+fn music(ui: &mut egui::Ui) {
+    widgets::group(ui, t("How to use it"), |g| {
+        g.intro(t("Keys that pulse with whatever is playing."));
+        g.note(t("Choose it as the effect, under Lighting."));
+    });
+}
+
+/// The daemon's API, which is there whenever the daemon is.
 fn developers(ui: &mut egui::Ui) {
-    widgets::panel_with(
-        ui,
-        t("For your own scripts"),
-        |ui| {
-            widgets::badge(ui, t("Works now"), ACCENT);
-        },
-        |ui| {
-            widgets::help(ui, t("Everything Studio does goes through the daemon's local API, which any program on this PC can use: JSON-RPC over a loopback port, with a token only your account can read."));
-            let code = |ui: &mut egui::Ui, text: &str| {
-                Frame::new().fill(theme::WELL).stroke(Stroke::new(1.0_f32, BORDER)).corner_radius(CornerRadius::same(4)).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(text).monospace().size(12.5).color(TEXT)).truncate());
-                });
-            };
-            widgets::row(ui, t("Python"), "", |ui| code(ui, "pip install openrazer-win   ·   from openrazer_win.client import DeviceManager"));
-            widgets::row(ui, t("Command line"), "", |ui| code(ui, "openrazer-win list   ·   openrazer-win effect static ff0000"));
-            let endpoint = openrazer_studio_core::rpc::Endpoint::read().map(|e| format!("{}:{}", e.host, e.port)).unwrap_or_else(|| t("the daemon is not running").to_string());
-            widgets::row(ui, t("Endpoint"), &openrazer_studio_core::rpc::Endpoint::path().display().to_string(), |ui| code(ui, &endpoint));
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                widgets::link_button(ui, t("Documentation"), "https://ar4ikov.github.io/openrazer-win/");
-                widgets::link_button(ui, t("Examples"), &format!("{REPOSITORY}/tree/main/examples"));
-            });
-        },
-    );
+    let endpoint = openrazer_studio_core::rpc::Endpoint::read().map(|e| format!("{}:{}", e.host, e.port));
+    let code = |ui: &mut egui::Ui, text: &str| {
+        Frame::new().fill(theme::WELL).stroke(Stroke::new(1.0_f32, BORDER)).corner_radius(CornerRadius::same(4)).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(text).monospace().size(12.5).color(TEXT)).truncate());
+        });
+    };
+    widgets::group(ui, t("Use it from"), |g| {
+        g.row_wide(t("Python"), "", 560.0, |ui| code(ui, "from openrazer_win.client import DeviceManager"));
+        g.row_wide(t("Command line"), "", 560.0, |ui| code(ui, "openrazer-win effect static ff0000"));
+        g.note(t("Both come with pip install openrazer-win; Studio's installer brings the command line too."));
+    });
+    widgets::group(ui, t("Endpoint"), |g| {
+        let address = endpoint.unwrap_or_else(|| t("the daemon is not running").to_string());
+        g.row_wide(t("Address"), "", 560.0, |ui| code(ui, &address));
+        g.note(&tf("The address and the token are in {}", &[&openrazer_studio_core::rpc::Endpoint::path().display()]));
+        g.actions(|ui| {
+            widgets::link_button(ui, t("Documentation"), "https://ar4ikov.github.io/openrazer-win/");
+            widgets::link_button(ui, t("Examples"), &format!("{REPOSITORY}/tree/main/examples"));
+        });
+    });
+}
+
+fn developers_side(ui: &mut egui::Ui) {
+    widgets::group(ui, t("How it works"), |g| {
+        g.intro(t("Everything Studio does goes through the daemon's local API, which any program on this PC can use: JSON-RPC over a loopback port, with a token only your account can read."));
+    });
 }

@@ -4,6 +4,7 @@
 
 use crate::layout::Variant;
 use openrazer_studio_core::i18n::Lang;
+use openrazer_studio_core::widgets::Look;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +30,9 @@ pub struct LibraryMacro {
 #[serde(default)]
 pub struct Settings {
     pub language: Lang,
+    /// How pages are drawn: a list or cards. Both are offered while people
+    /// vote on which to keep.
+    pub look: Look,
     pub close_to_tray: bool,
     pub check_updates: bool,
     /// Which colour each device is, by serial, for those that cannot say.
@@ -71,6 +75,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             language: Lang::System,
+            look: Look::default(),
             close_to_tray: true,
             check_updates: true,
             colours: BTreeMap::new(),
