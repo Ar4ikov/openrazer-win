@@ -219,7 +219,11 @@ def regenerate(upstream: str, out_dir: str) -> int:
     import build_docs_data
     docs_out = os.path.join(out_dir, 'docs-devices.json')
     try:
-        build_docs_data.write(build_docs_data.build(os.path.join(out_dir, 'devices.json')),
+        # The table asks each device what it can do, which the recipes and key
+        # tables decide as much as the database: all the regenerated ones go in.
+        build_docs_data.write(build_docs_data.build(os.path.join(out_dir, 'devices.json'),
+                                                    os.path.join(out_dir, 'recipes.json'),
+                                                    os.path.join(out_dir, 'keys.json')),
                               docs_out)
     except Exception as exc:  # noqa: BLE001 - a broken database is a failed check
         print('build_docs_data.py failed on the regenerated database: {0!r}'.format(exc),
