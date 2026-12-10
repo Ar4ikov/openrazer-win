@@ -879,4 +879,15 @@ pub const ZH: &[(&str, &str)] = &[
     ("Discussions", "讨论区"),
     ("Upstream", "上游项目"),
     ("The Linux driver this is a port of.", "本项目移植自的 Linux 驱动。"),
+
+    // -- on-screen hints ---------------------------------------------------------------
+    ("DPI and profile hint", "DPI 与配置文件提示"),
+    ("Profile {}", "配置文件 {}"),
+    ("Experimental", "实验性功能"),
+    ("Features still being tried out. They are off until you turn them on, and may change or go.", "仍在试验中的功能。在你开启之前保持关闭，以后可能会改变或移除。"),
+    ("DPI and profile on screen", "在屏幕上显示 DPI 和配置文件"),
+    ("When a mouse's DPI button changes the DPI, a small hint at the bottom of the screen shows the new value for a moment; switching its onboard profile shows the profile's number.", "当鼠标的 DPI 按键改变 DPI 时，屏幕底部会短暂显示新的数值；切换板载配置文件时会显示配置文件编号。"),
+    ("The mouse has to report the change by itself, and not every model does. The profile hint can be up to two seconds late.", "鼠标需要自己报告这一变化，并非每种型号都会这样做。配置文件提示最多可能延迟两秒。"),
+    ("Tried on the emulator only so far. Tell us in issue #60 whether it works with your mouse.", "目前只在模拟器上测试过。请在 issue #60 中告诉我们它是否适用于你的鼠标。"),
+    ("Issue #60", "Issue #60"),
 ];

@@ -541,6 +541,9 @@ class FakeDeviceState:
         self.dpi_stages = (1, [(800, 800), (1800, 1800), (3200, 3200)])
         #: The DPI is the active stage's, and the plain DPI command does nothing.
         self.dpi_from_stages = False
+        #: A mouse that reports the DPI it is given on its event collection, as
+        #: neuron saw a Naga V2 Pro do after host writes (issue #60).
+        self.echo_dpi = False
         #: The wheel's mode on the newer command (class 0x02, 0x30 / 0xB0).
         self.scroll_mode = 0
         #: The wheel's settings, by (class, command, store): acceleration and
@@ -772,6 +775,14 @@ class FakeRazerDevice:
         report = bytes((0x04,) + tuple(codes))
         self.input_reports.put(report + bytes(self.KEY_REPORT_SIZE - len(report)))
 
+    def report_dpi(self, x: int, y: Optional[int] = None) -> None:
+        """Change the DPI as the mouse's own DPI button does, and report it on
+        the event collection: ``05 02 XH XL YH YL`` (issue #60)."""
+        y = x if y is None else y
+        self.state.dpi = (x, y)
+        report = bytes((0x05, 0x02, x >> 8, x & 0xFF, y >> 8, y & 0xFF))
+        self.input_reports.put(report + bytes(self.KEY_REPORT_SIZE - len(report)))
+
     # -- helpers -----------------------------------------------------------
     @staticmethod
     def _blank_response() -> bytes:
@@ -859,6 +870,8 @@ class FakeRazerDevice:
         elif (cls, cmd) == (0x04, 0x05):  # set dpi
             if not state.dpi_from_stages:
                 state.dpi = ((args[1] << 8) | args[2], (args[3] << 8) | args[4])
+                if state.echo_dpi and self.keys_info is not None:
+                    self.report_dpi(*state.dpi)
         elif (cls, cmd) == (0x04, 0x85):  # get dpi
             dpi = state.dpi
             if state.dpi_from_stages:

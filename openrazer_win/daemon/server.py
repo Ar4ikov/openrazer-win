@@ -26,6 +26,7 @@ from ..core.profiles import (
 from ..devices.recipes import NotSupported, RecipeError
 from ..effects.engine import EffectEngine, zone_order
 from ..integrations import AccentWatch, IntegrationSettings, read_accent
+from ..keys.osd import DPI_WRITES, OsdWatch
 from ..openrgb import PORT as OPENRGB_PORT
 from ..openrgb import OpenRGBBridge, OpenRGBServer
 from . import protocol
@@ -172,6 +173,9 @@ class DaemonService:
         self.snaptap = snaptap if snaptap is not None else SnapTapHost(
             SnapTapSettings(os.path.join(os.path.dirname(self.persistence.path), 'snaptap.json')),
             keys=self.keys)
+        #: DPI changes mice report, for Studio's on-screen hints (issue #60).
+        #: Reads nothing until a client asks for them.
+        self.osd = OsdWatch(self.manager.backend, lambda: self.manager.devices)
         self.started_at = time.time()
         self._lock = threading.RLock()
         #: ``starting`` until the first scan and set-up have finished; the
@@ -230,6 +234,8 @@ class DaemonService:
         start-up before it was even listening.  A failure is not final -- the
         device is tried again on a back-off until it takes.
         """
+        # It is given its DPI back: the mouse reports that, and no button was pressed.
+        self.osd.host_wrote(device.serial)
         try:
             handled = self.keys is not None and self.keys.attach(device)
             device.enter_driver_mode(keys_handled=handled)
@@ -252,6 +258,8 @@ class DaemonService:
             logger.log(level, 'could not set up %s yet (%s); trying again in %.0fs',
                        device.name, error or type(error).__name__, delay)
             return False
+        finally:
+            self.osd.host_wrote(device.serial)
         if self._pending.pop(device, None) is not None:
             logger.info('%s is set up', device.name)
         return True
@@ -271,6 +279,7 @@ class DaemonService:
             except Exception:  # noqa: BLE001 - shutting down regardless
                 logger.debug('could not hand %s back to its firmware', device.name,
                              exc_info=True)
+        self.osd.stop()
         # First: what it undoes lives on the thread of the hook stopped next.
         self.snaptap.stop()
         if self.keys is not None:
@@ -294,6 +303,7 @@ class DaemonService:
                 reset()
             if self.keys is not None:
                 self.keys.detach(device)
+            self.osd.forget(device)
             self._initialise(device)
 
     def poll_hotplug(self, force_bluetooth: bool = False) -> None:
@@ -329,6 +339,8 @@ class DaemonService:
             # then be reached to stop it.
             for serial in known - present:
                 self.effects.clear_serial(serial)
+        # Mice come and go; and once nobody asks for hints, their readers close.
+        self.osd.sync()
         server = self.openrgb_server
         if server is not None:
             # OpenRGB's clients are told, and ask for the devices again.
@@ -615,6 +627,9 @@ class DaemonService:
         if (self.effects is not None and method in HARDWARE_EFFECTS
                 and kwargs.get('zone', 'backlight') == 'backlight'):
             self.effects.stop_for(device)
+        echoes = method in DPI_WRITES
+        if echoes:
+            self.osd.host_wrote(device.serial)
         try:
             result = target(*args, **kwargs) if callable(target) else target
         except NotSupported as error:
@@ -623,6 +638,14 @@ class DaemonService:
             raise RpcError(DEVICE_ERROR, str(error)) from error
         except (TypeError, ValueError) as error:
             raise RpcError(INVALID_PARAMS, str(error)) from error
+        finally:
+            if echoes:
+                # The mouse reports the DPI it was given, too: that is no button press.
+                self.osd.host_wrote(device.serial)
+        if method == 'get_dpi':
+            # The DPI the mouse has now: a report that only repeats it, as
+            # after a wake, is no button press.
+            self.osd.dpi_read(device.serial, result)
         self.persistence.save()
         self._keep_in_profile(device)
         return result
@@ -661,6 +684,14 @@ class DaemonService:
         if since is not None and (type(since) is not int or since < 0):
             raise RpcError(INVALID_PARAMS, 'since must be a cursor from an earlier call')
         return self.keys.presses(since)
+
+    # -- on-screen hints -------------------------------------------------------
+    def rpc_osd_events(self, since=None) -> dict:
+        """DPI changes mice reported after ``since`` (issue #60).  Asking is what
+        keeps the mice read; a client that stops asking lets them go."""
+        if since is not None and (type(since) is not int or since < 0):
+            raise RpcError(INVALID_PARAMS, 'since must be a seq from an earlier call')
+        return self.osd.events(since)
 
     def rpc_macro_list(self, serial: str) -> dict:
         from ..keys import mouse
@@ -805,6 +836,8 @@ class DaemonService:
 
     def _switch(self, device, profile: dict) -> None:
         """Put `profile` on `device` and make it the one the device follows."""
+        # A profile may carry a DPI, which the mouse then reports as changed.
+        self.osd.host_wrote(device.serial)
         with self._lock:
             try:
                 apply_profile(device, self.persistence, profile)
@@ -829,6 +862,7 @@ class DaemonService:
                 # change would save that mixture into it.
                 self.persistence.save()
                 self.profiles.activate(device.serial, profile['name'])
+                self.osd.host_wrote(device.serial)
 
     def rpc_profile_load(self, serial: str, name: str) -> dict:
         device = self._device(serial)
@@ -984,6 +1018,7 @@ class DaemonServer(socketserver.ThreadingTCPServer):
             'profile.delete': service.rpc_profile_delete,
             'keys.status': service.rpc_keys_status,
             'keys.presses': service.rpc_keys_presses,
+            'osd.events': service.rpc_osd_events,
             'macro.list': service.rpc_macro_list,
             'macro.set': service.rpc_macro_set,
             'macro.delete': service.rpc_macro_delete,

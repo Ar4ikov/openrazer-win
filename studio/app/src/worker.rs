@@ -437,6 +437,10 @@ impl Worker {
             // A failed read is left for the next tick: no toast every two seconds.
             let now = self.with(|c| c.device(&serial, "get_active_onboard_profile", vec![], None)).ok();
             if profile_switched(&onboard, now.as_ref().and_then(Value::as_i64)) {
+                if let Some(profile) = now.as_ref().and_then(Value::as_i64) {
+                    // Shown only while on-screen hints are on (issue #60).
+                    crate::ui::osd::profile_changed(&serial, profile);
+                }
                 self.read_buttons(&serial, &caps, None);
             }
         }
