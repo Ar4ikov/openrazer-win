@@ -45,8 +45,10 @@ RETRY_DELAY = 0.010
 MIN_WAIT = 0.001
 
 
+
 class DeviceNotFound(Exception):
     """No HID collection on this machine matches the request."""
+
 
 
 def is_control_interface(info: HidDeviceInfo) -> bool:
@@ -172,23 +174,24 @@ class Transport:
             if self._handle is None:
                 self._handle = self._backend.open(self.info)
 
-    def close(self) -> None:
+    def reset(self) -> None:
+        """Open the control handle afresh on the next transfer (after sleep)."""
         with self._lock:
-            for attribute in ('_handle', '_argb_handle', '_kraken_handle'):
-                handle = getattr(self, attribute)
-                if handle is not None:
-                    try:
-                        handle.close()
-                    except Exception:  # pragma: no cover - best effort
-                        logger.debug('error closing %s', attribute, exc_info=True)
-                    setattr(self, attribute, None)
+            self._drop_handle()
 
-    def __enter__(self):
-        self.open()
-        return self
+    def _drop_handle(self) -> None:
+        """Let go of the control handle; the next transfer opens a new one.
 
-    def __exit__(self, *exc):
-        self.close()
+        A handle can die under us: after sleep or hibernation Windows may take
+        the device away and give it back at the same path, and every transfer
+        on the old handle then fails for as long as the daemon keeps it.
+        """
+        handle, self._handle = self._handle, None
+        if handle is not None:
+            try:
+                handle.close()
+            except Exception:  # noqa: BLE001 - it is being thrown away
+                logger.debug('error closing a failed handle', exc_info=True)
 
     # -- transfers ---------------------------------------------------------
     def send_payload(self, request: RazerReport,
@@ -209,6 +212,7 @@ class Transport:
 
             for attempt in range(MAX_ATTEMPTS, 0, -1):
                 try:
+                    self.open()
                     self._handle.send_feature_report(b'\x00' + request.pack())
                     time.sleep(self.wait)
                     if not want_response:
@@ -223,6 +227,7 @@ class Transport:
                 except HidError as error:
                     last_error = error
                     logger.debug('transfer failed (%d attempts left): %s', attempt - 1, error)
+                    self._drop_handle()
                     time.sleep(RETRY_DELAY)
                     continue
 

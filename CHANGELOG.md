@@ -15,6 +15,17 @@ uses [semantic versioning](https://semver.org/).
   outcome is unchanged: a mouse's bindings still reach every mouse, and a Naga's
   side keys still type their numbers (issue #42).
 
+### Fixed
+
+- **Devices keep working after the PC sleeps or hibernates.** Windows may
+  hand a device out again at the same path while the PC is asleep, and the
+  daemon kept using the handle it had opened before, so a device could stop
+  answering until the daemon was restarted. A failed
+  transfer now drops the handle and opens a fresh one, and when the daemon
+  notices that the PC was asleep, it sets each device up again, as if just
+  plugged in: lighting, driver mode, poll rate and the keys it handles
+  (issue #60).
+
 ## [1.7.5] - 2026-12-07
 
 ### Fixed

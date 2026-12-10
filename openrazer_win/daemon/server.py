@@ -39,6 +39,15 @@ logger = logging.getLogger(__name__)
 #: How often to rescan the HID bus for plug/unplug events.
 HOTPLUG_INTERVAL = 3.0
 
+#: A scan this many seconds later than due means the PC was asleep or
+#: hibernating: the loop's timer does not run then, the wall clock does.
+RESUME_GAP = 30.0
+
+
+def _wall_clock() -> float:
+    """The clock that keeps running while the PC sleeps (tests replace it)."""
+    return time.time()
+
 #: How long to wait before trying again to set up a device that was found but
 #: would not take its settings.  At logon that is the normal case for a
 #: Bluetooth headset -- heard advertising before Windows will hold a link to
@@ -267,6 +276,25 @@ class DaemonService:
         if self.keys is not None:
             self.keys.stop()
         self.manager.close()
+
+    def resumed(self, devices: list, gap: float) -> None:
+        """Set `devices` up again after the PC slept, as if just plugged in.
+
+        A device that was asleep with the PC may come back with none of what
+        it was given -- lighting, poll rate, driver mode -- and Windows may
+        have handed it out again at the same path, which leaves the handles
+        held for it dead. Each is let go and opened anew, and the readers of
+        its keys started again.
+        """
+        logger.info('the PC was asleep for about %.0f s; setting %d device(s) up again',
+                    gap, len(devices))
+        for device in devices:
+            reset = getattr(getattr(device, 'transport', None), 'reset', None)
+            if reset is not None:
+                reset()
+            if self.keys is not None:
+                self.keys.detach(device)
+            self._initialise(device)
 
     def poll_hotplug(self, force_bluetooth: bool = False) -> None:
         before = self.manager.devices
@@ -983,11 +1011,22 @@ def device_loop(service: 'DaemonService', stop: threading.Event) -> None:
         service.state = 'ready'
     logger.info('%d device(s) ready', len(service.manager.devices))
     interval = 0
+    last = _wall_clock()
     while not stop.wait(interval):
+        now = _wall_clock()
+        gap = now - last
+        last = now
+        before = list(service.manager.devices)
         try:
             service.poll_hotplug()
         except Exception:  # noqa: BLE001 - a bad scan must not kill the daemon
             logger.debug('hot-plug scan failed', exc_info=True)
+        if interval and gap > interval + RESUME_GAP:
+            # Those found just now were set up by the scan; the rest go again.
+            try:
+                service.resumed([d for d in service.manager.devices if d in before], gap)
+            except Exception:  # noqa: BLE001 - the daemon keeps serving regardless
+                logger.exception('setting devices up again after sleep failed')
         service.first_sweep_pending = False
         interval = HOTPLUG_INTERVAL
 
