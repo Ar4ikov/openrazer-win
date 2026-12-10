@@ -3,689 +3,1294 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenRazer for Windows</title>
-<meta name="description" content="Control Razer keyboards, mice and mousepads on Windows 10 and 11 without Synapse and without a kernel driver. A user-space port of OpenRazer covering 295 devices.">
+<title>OpenRazer for Windows: Razer devices without Synapse</title>
+<meta name="description" content="OpenRazer Studio and a small background service light, tune and remap Razer keyboards, mice, headsets and mousepads on Windows 10 and 11. Open source, no account, no telemetry.">
+<meta name="theme-color" content="#0c0d0e">
 <meta property="og:title" content="OpenRazer for Windows">
-<meta property="og:description" content="Razer device control on Windows 10/11 — no Synapse, no kernel driver, no dependencies. 295 devices.">
+<meta property="og:description" content="Light, tune and remap Razer devices on Windows without Synapse. Open source, no account, no telemetry.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ar4ikov.github.io/openrazer-win/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%90%8D%3C/text%3E%3C/svg%3E">
+<meta property="og:image" content="https://ar4ikov.github.io/openrazer-win/images/studio-home.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11.5' fill='none' stroke='%2344d62c' stroke-width='3.6'/%3E%3Ccircle cx='16' cy='16' r='4.2' fill='%23c8ffb8'/%3E%3C/svg%3E">
 <style>
 :root {
-  color-scheme: light dark;
-  --bg: #0d1117;
-  --bg-soft: #161b22;
-  --bg-raised: #1c2330;
-  --border: #2a3441;
-  --text: #e6edf3;
-  --text-dim: #9aa7b4;
+  color-scheme: dark;
+  /* Studio's own palette (studio/core/src/theme.rs). */
+  --nav: #0c0d0e;
+  --bg: #131416;
+  --surface: #1b1d20;
+  --surface-hi: #23262a;
+  --surface-hover: #2b2f34;
+  --well: #0f1012;
+  --border: #2a2d32;
+  --border-hi: #3b4047;
+  --text: #ecedef;
+  --dim: #a4a9b0;
+  --faint: #6f757d;
   --accent: #44d62c;
-  --accent-dim: #2ea31c;
-  --accent-glow: rgba(68, 214, 44, 0.16);
-  --link: #7ee787;
-  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
-  --sans: -apple-system, "Segoe UI", Inter, Roboto, system-ui, sans-serif;
-  --radius: 10px;
-  --max: 980px;
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #ffffff;
-    --bg-soft: #f6f8fa;
-    --bg-raised: #ffffff;
-    --border: #d8dee4;
-    --text: #1f2328;
-    --text-dim: #59636e;
-    --accent: #1a7f37;
-    --accent-dim: #1a7f37;
-    --accent-glow: rgba(26, 127, 55, 0.10);
-    --link: #0969da;
-  }
+  --accent-hi: #5ee646;
+  --accent-soft: rgba(68, 214, 44, 0.12);
+  --accent-line: rgba(68, 214, 44, 0.38);
+  --amber: #e5b44a;
+  --amber-soft: rgba(229, 180, 74, 0.12);
+  --blue: #6aa8ff;
+  --blue-soft: rgba(106, 168, 255, 0.12);
+  --red: #ff7a7a;
+  --mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, Inter, Roboto, system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", -apple-system, Inter, Roboto, system-ui, sans-serif;
+  --max: 1180px;
+  --r: 12px;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 70px; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 16px/1.65 var(--sans);
-  -webkit-font-smoothing: antialiased;
-}
-a { color: var(--link); text-decoration: none; }
-a:hover { text-decoration: underline; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--nav); color: var(--text); font: 16px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+a { color: var(--accent-hi); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+img { max-width: 100%; display: block; }
 code, pre, kbd { font-family: var(--mono); }
-.wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+p code, li code, td code, dd code, .note code { background: var(--surface-hi); border: 1px solid var(--border);
+  border-radius: 6px; padding: 1px 6px; font-size: 0.86em; color: var(--text); }
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 
 /* ---- nav ---- */
-nav {
-  position: sticky; top: 0; z-index: 20;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
-}
-nav .wrap { display: flex; align-items: center; gap: 20px; height: 56px; }
-nav .brand { font-weight: 650; color: var(--text); letter-spacing: -0.01em; }
-nav .brand span { color: var(--accent); }
-nav .links { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
-nav .links a { color: var(--text-dim); }
-nav .links a:hover { color: var(--text); text-decoration: none; }
-@media (max-width: 700px) { nav .links a.opt { display: none; } }
+.nav { position: sticky; top: 0; z-index: 30; background: rgba(12, 13, 14, 0.82);
+  backdrop-filter: saturate(140%) blur(14px); -webkit-backdrop-filter: saturate(140%) blur(14px);
+  border-bottom: 1px solid var(--border); }
+.nav .wrap { display: flex; align-items: center; gap: 28px; height: 62px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650;
+  letter-spacing: -0.01em; white-space: nowrap; }
+.brand:hover { text-decoration: none; }
+.brand small { display: block; font-size: 9.5px; letter-spacing: 0.22em; color: var(--accent);
+  font-weight: 700; margin-top: -3px; }
+.brand svg { width: 30px; height: 30px; flex: none; }
+.nav .links { display: flex; gap: 22px; font-size: 14.5px; }
+.nav .links a { color: var(--dim); }
+.nav .links a:hover { color: var(--text); text-decoration: none; }
+.nav .right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.icon-link { display: inline-flex; align-items: center; gap: 7px; color: var(--dim); font-size: 14px;
+  padding: 7px 10px; border-radius: 8px; }
+.icon-link:hover { color: var(--text); background: var(--surface); text-decoration: none; }
+.icon-link svg { width: 18px; height: 18px; }
+@media (max-width: 960px) { .nav .links { display: none; } }
+@media (max-width: 520px) { .nav .icon-link span { display: none; } }
+
+/* ---- buttons ---- */
+.btn { display: inline-flex; align-items: center; gap: 9px; padding: 11px 20px; border-radius: 9px;
+  font-weight: 600; font-size: 15px; border: 1px solid var(--border-hi); background: var(--surface);
+  color: var(--text); cursor: pointer; font-family: inherit; transition: background .15s, border-color .15s; }
+.btn:hover { text-decoration: none; background: var(--surface-hover); border-color: var(--border-hover, #5a616a); }
+.btn svg { width: 18px; height: 18px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #07140a; }
+.btn.primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); }
+.btn.sm { padding: 7px 13px; font-size: 13.5px; border-radius: 8px; }
 
 /* ---- hero ---- */
-header { padding: 72px 0 56px; border-bottom: 1px solid var(--border);
-  background: radial-gradient(1000px 380px at 50% -140px, var(--accent-glow), transparent); }
-header h1 { font-size: clamp(34px, 6vw, 52px); line-height: 1.1; margin: 0 0 16px;
-  letter-spacing: -0.025em; font-weight: 700; }
-header h1 span { color: var(--accent); }
-header p.lead { font-size: clamp(17px, 2.3vw, 20px); color: var(--text-dim);
-  max-width: 660px; margin: 0 0 28px; }
-.badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
-.badge { font-size: 12px; padding: 4px 10px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--bg-soft); color: var(--text-dim); }
-.badge.on { border-color: var(--accent-dim); color: var(--accent); }
+.hero { position: relative; overflow: hidden; padding: 84px 0 70px; background:
+  radial-gradient(900px 480px at 78% 18%, rgba(68, 214, 44, 0.16), transparent 62%),
+  radial-gradient(700px 400px at 8% 0%, rgba(68, 214, 44, 0.06), transparent 60%), var(--nav); }
+.hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background-image: linear-gradient(var(--border) 1px, transparent 1px),
+                    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 56px 56px; mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 20%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 20%, transparent 75%); }
+.hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 56px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px;
+  border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--text); font-size: 13.5px; }
+.pill:hover { text-decoration: none; border-color: var(--accent); }
+.pill b { background: var(--accent); color: #07140a; border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.pill .arrow { color: var(--accent-hi); }
+.hero h1 { font-family: var(--display); font-size: clamp(38px, 5.4vw, 64px); line-height: 1.04;
+  letter-spacing: -0.035em; margin: 22px 0 20px; font-weight: 700; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero .lead { font-size: clamp(17px, 1.6vw, 19.5px); color: var(--dim); margin: 0 0 30px; max-width: 560px; }
+.hero .lead strong { color: var(--text); font-weight: 600; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.btn { display: inline-block; padding: 10px 20px; border-radius: 8px; font-weight: 560;
-  font-size: 15px; border: 1px solid var(--border); background: var(--bg-soft);
-  color: var(--text); }
-.btn:hover { text-decoration: none; border-color: var(--text-dim); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #08130a; }
-.btn.primary:hover { background: var(--accent-dim); border-color: var(--accent-dim); }
-@media (prefers-color-scheme: light) { .btn.primary { color: #fff; } }
+.meta { margin-top: 18px; color: var(--faint); font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.meta span { display: inline-flex; align-items: center; gap: 6px; }
+.meta span::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: .8; }
+.shot { position: relative; isolation: isolate; }
+.window { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--border-hi);
+  background: var(--bg); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(0, 0, 0, 0.4),
+  0 0 120px -30px rgba(68, 214, 44, 0.35); }
+.window .bar { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 12px;
+  background: var(--nav); border-bottom: 1px solid var(--border); }
+.window .bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--border-hi); }
+.window .bar span { margin-left: 8px; font-size: 12px; color: var(--faint); }
+@media (max-width: 980px) {
+  .hero .wrap { grid-template-columns: 1fr; gap: 44px; }
+}
+
+/* ---- stats ---- */
+.stats { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--bg); }
+.stats .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
+.stat { padding: 26px 22px; border-left: 1px solid var(--border); }
+.stat:first-child { border-left: 0; padding-left: 0; }
+.stat b { display: block; font-family: var(--display); font-size: 32px; letter-spacing: -0.03em;
+  line-height: 1.1; font-weight: 700; }
+.stat span { color: var(--dim); font-size: 14px; }
+.stat b small { font-size: 16px; color: var(--accent); font-weight: 600; letter-spacing: 0; margin-left: 2px; }
+@media (max-width: 760px) {
+  .stats .wrap { grid-template-columns: 1fr 1fr; }
+  .stat { padding: 20px 16px; } .stat:nth-child(3) { border-left: 0; padding-left: 0; }
+  .stat:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
+}
 
 /* ---- sections ---- */
-section { padding: 60px 0; border-bottom: 1px solid var(--border); }
-section:last-of-type { border-bottom: 0; }
-h2 { font-size: 27px; letter-spacing: -0.02em; margin: 0 0 8px; }
-h2 .num { color: var(--accent); font-family: var(--mono); font-size: 15px;
-  margin-right: 10px; font-weight: 500; }
-h3 { font-size: 17px; margin: 28px 0 8px; }
-.sub { color: var(--text-dim); margin: 0 0 26px; max-width: 680px; }
+section { padding: 96px 0; background: var(--bg); border-bottom: 1px solid var(--border); }
+section.alt { background: var(--nav); }
+.eyebrow { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent);
+  font-weight: 700; margin: 0 0 12px; }
+h2 { font-family: var(--display); font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -0.03em;
+  line-height: 1.12; margin: 0 0 14px; font-weight: 700; }
+h3 { font-size: 18px; margin: 0 0 8px; letter-spacing: -0.01em; }
+.sub { color: var(--dim); margin: 0 0 40px; max-width: 700px; font-size: 17px; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.head .sub { margin-bottom: 40px; }
 
-/* ---- code ---- */
-pre { background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 16px 18px; overflow-x: auto; font-size: 13.5px; line-height: 1.6; margin: 0 0 16px; }
-pre code { color: var(--text); }
-.c-com { color: var(--text-dim); }
-.c-cmd { color: var(--accent); }
-.c-str { color: #ffab70; }
-.c-kw  { color: #d2a8ff; }
-@media (prefers-color-scheme: light) { .c-str { color: #953800; } .c-kw { color: #8250df; } }
-p code, li code, td code { background: var(--bg-soft); border: 1px solid var(--border);
-  border-radius: 5px; padding: 1px 5px; font-size: 0.88em; }
+/* ---- features ---- */
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.feature { position: relative; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 24px 24px 22px; transition: border-color .2s, transform .2s; }
+.feature:hover { border-color: var(--border-hi); }
+.feature .ico { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent-hi); margin-bottom: 16px; }
+.feature .ico svg { width: 21px; height: 21px; }
+.feature p { margin: 0; color: var(--dim); font-size: 14.8px; line-height: 1.6; }
+.feature .tag { position: absolute; top: 22px; right: 20px; font-size: 11px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--amber); border: 1px solid rgba(229, 180, 74, .4);
+  background: var(--amber-soft); padding: 2px 8px; border-radius: 999px; font-weight: 650; }
+.feature.wide { grid-column: span 2; }
+@media (max-width: 960px) { .features { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .features { grid-template-columns: 1fr; } .feature.wide { grid-column: auto; } }
 
-/* ---- tabs ---- */
-.tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }
-.tab { padding: 6px 14px; border-radius: 7px; font-size: 14px; cursor: pointer;
-  border: 1px solid transparent; color: var(--text-dim); background: none; font-family: inherit; }
+/* ---- gallery ---- */
+.tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 11px;
+  background: var(--surface); border: 1px solid var(--border); margin-bottom: 22px; }
+.tab { padding: 7px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; border: 0;
+  color: var(--dim); background: none; font-family: inherit; font-weight: 550; }
 .tab:hover { color: var(--text); }
-.tab[aria-selected="true"] { background: var(--bg-soft); border-color: var(--border);
-  color: var(--text); }
+.tab[aria-selected="true"] { background: var(--surface-hover); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-hi); }
 .panel[hidden] { display: none; }
+.gallery .window { box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.8), 0 0 90px -40px rgba(68, 214, 44, 0.3); }
+.caption { color: var(--dim); font-size: 15px; margin: 18px 0 0; max-width: 760px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.pair figure { margin: 0; }
+.pair figcaption { color: var(--faint); font-size: 13.5px; margin-top: 8px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
 
-/* ---- grid ---- */
-.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.card { background: var(--bg-raised); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 18px 18px 16px; }
-.card h4 { margin: 0 0 6px; font-size: 15px; }
-.card p { margin: 0; color: var(--text-dim); font-size: 14px; line-height: 1.55; }
-.card .ico { font-size: 20px; display: block; margin-bottom: 10px; }
+/* ---- devices ---- */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.search { position: relative; flex: 1 1 280px; min-width: 220px; }
+.search svg { position: absolute; left: 13px; top: 50%; width: 17px; height: 17px; transform: translateY(-50%);
+  color: var(--faint); pointer-events: none; }
+.search input { width: 100%; padding: 11px 14px 11px 40px; border-radius: 10px; border: 1px solid var(--border-hi);
+  background: var(--well); color: var(--text); font: inherit; font-size: 15px; }
+.search input::placeholder { color: var(--faint); }
+.search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px;
+  font-size: 13.5px; cursor: pointer; border: 1px solid var(--border); background: var(--surface);
+  color: var(--dim); font-family: inherit; font-weight: 550; }
+.chip:hover { color: var(--text); border-color: var(--border-hi); }
+.chip small { color: var(--faint); font-weight: 500; font-size: 12px; }
+.chip[aria-pressed="true"] { border-color: var(--accent-line); color: var(--accent-hi); background: var(--accent-soft); }
+.chip[aria-pressed="true"] small { color: var(--accent); }
+.filters2 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 18px; }
+.filters2 .label { color: var(--faint); font-size: 13px; margin-right: 4px; }
+.chip.toggle::before { content: ""; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--border-hi);
+  background: var(--well); }
+.chip.toggle[aria-pressed="true"]::before { border-color: var(--accent); background: var(--accent)
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%2307140a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; }
 
-/* ---- table ---- */
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-th { color: var(--text-dim); font-weight: 550; font-size: 12.5px;
-  text-transform: uppercase; letter-spacing: 0.04em; }
-tbody tr:hover { background: var(--bg-soft); }
-.scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
-.num-cell { font-family: var(--mono); font-size: 12.5px; color: var(--text-dim); }
+.list { border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.cols, .dev > summary { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.25fr) 92px 92px 70px minmax(0, 1.2fr) 22px;
+  gap: 14px; align-items: center; padding: 12px 18px; }
+.cols { font-size: 11.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--faint);
+  font-weight: 650; background: var(--well); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+.scrollbox { max-height: 680px; overflow-y: auto; scrollbar-color: var(--border-hi) transparent; }
+.dev { border-bottom: 1px solid var(--border); }
+.dev:last-child { border-bottom: 0; }
+.dev > summary { cursor: pointer; list-style: none; }
+.dev > summary::-webkit-details-marker { display: none; }
+.dev > summary:hover { background: var(--surface-hi); }
+.dev[open] > summary { background: var(--surface-hi); }
+.name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.name .kind { width: 34px; height: 34px; border-radius: 9px; flex: none; display: grid; place-items: center;
+  background: var(--well); border: 1px solid var(--border); color: var(--dim); }
+.name .kind svg { width: 19px; height: 19px; }
+.name b { display: block; font-weight: 600; font-size: 14.8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name small { display: block; color: var(--faint); font-size: 12.5px; font-family: var(--mono); }
+.cell { font-size: 14px; color: var(--text); min-width: 0; }
+.cell.num { font-family: var(--mono); font-size: 13px; }
+.cell .none { color: var(--faint); }
+.cell .unit { color: var(--faint); font-size: 11.5px; margin-left: 2px; }
+.light { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.light .dots { display: inline-grid; grid-template-columns: repeat(4, 5px); grid-auto-rows: 5px; gap: 2px;
+  flex: none; width: 26px; }
+.light .dots i { width: 5px; height: 5px; border-radius: 1.5px; background: var(--accent); }
+.light.onoff .dots i, .light.brightness .dots i { background: #c8ffb8; }
+.light.keys .dots i:nth-child(1), .light.leds .dots i:nth-child(1) { background: #ff4d6d; }
+.light.keys .dots i:nth-child(2), .light.leds .dots i:nth-child(2) { background: #ff9f43; }
+.light.keys .dots i:nth-child(3), .light.leds .dots i:nth-child(3) { background: #ffd84d; }
+.light.keys .dots i:nth-child(4), .light.leds .dots i:nth-child(4) { background: #44d62c; }
+.light.keys .dots i:nth-child(5), .light.leds .dots i:nth-child(5) { background: #2ee6c8; }
+.light.keys .dots i:nth-child(6), .light.leds .dots i:nth-child(6) { background: #4dc3ff; }
+.light.keys .dots i:nth-child(7), .light.leds .dots i:nth-child(7) { background: #7a7dff; }
+.light.keys .dots i:nth-child(8), .light.leds .dots i:nth-child(8) { background: #d36bff; }
+.light.none span { color: var(--faint); }
+.light span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chev { width: 18px; height: 18px; color: var(--faint); transition: transform .2s; }
+.dev[open] .chev { transform: rotate(90deg); color: var(--text); }
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 3px 10px 3px 8px;
+  border-radius: 999px; border: 1px solid var(--border); color: var(--dim); white-space: nowrap; font-weight: 550;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.st.works { color: var(--accent-hi); border-color: var(--accent-line); background: var(--accent-soft); }
+.st.works::before { background: var(--accent); }
+.st.partly { color: var(--amber); border-color: rgba(229, 180, 74, .4); background: var(--amber-soft); }
+.st.partly::before { background: var(--amber); }
+.st.pending { color: var(--blue); border-color: rgba(106, 168, 255, .4); background: var(--blue-soft); }
+.st.pending::before { background: var(--blue); }
+.st.no { color: var(--red); border-color: rgba(255, 122, 122, .4); }
+.st.no::before { background: var(--red); }
+.detail { padding: 6px 18px 22px 64px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px;
+  background: var(--surface-hi); }
+.detail h4 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--faint);
+  margin: 12px 0 8px; font-weight: 650; }
+.detail p { margin: 0 0 8px; color: var(--dim); font-size: 14px; }
+.detail ul { margin: 0; padding: 0; list-style: none; }
+.detail li { font-size: 14px; color: var(--dim); margin: 0 0 6px; }
+.detail li b { color: var(--text); font-weight: 600; }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.tags span { font-size: 12.5px; padding: 2px 8px; border-radius: 6px; background: var(--well);
+  border: 1px solid var(--border); color: var(--dim); }
+.tags span.hi { color: var(--accent-hi); border-color: var(--accent-line); background: var(--accent-soft); }
+.zone { margin-bottom: 10px; }
+.zone b { display: block; font-size: 13.5px; font-weight: 600; margin-bottom: 5px; }
+.note-row { color: var(--amber); }
+.empty { padding: 44px 18px; text-align: center; color: var(--dim); }
+.empty b { display: block; color: var(--text); font-size: 17px; margin-bottom: 6px; }
+.count { color: var(--faint); font-size: 14px; margin: 14px 2px 0; display: flex; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 18px; color: var(--dim); font-size: 13.5px; }
+.legend .st { font-size: 12px; }
+@media (max-width: 900px) {
+  .cols { display: none; }
+  .dev > summary { grid-template-columns: minmax(0, 1fr) auto 22px; grid-template-areas:
+    "name status chev" "light light light" "facts facts facts"; row-gap: 10px; padding: 14px 16px; }
+  .dev > summary .c-name { grid-area: name; }
+  .dev > summary .c-status { grid-area: status; }
+  .dev > summary .c-chev { grid-area: chev; }
+  .dev > summary .c-light { grid-area: light; padding-left: 46px; }
+  .dev > summary .c-dpi, .dev > summary .c-rate, .dev > summary .c-bat { display: none; }
+  .dev > summary .c-facts { grid-area: facts; display: flex !important; gap: 14px; padding-left: 46px;
+    color: var(--dim); font-size: 13px; font-family: var(--mono); }
+  .detail { grid-template-columns: 1fr; padding: 4px 16px 20px 62px; gap: 6px; }
+}
+.c-facts { display: none !important; }
 
-/* ---- device browser ---- */
-.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
-input[type="search"] { flex: 1 1 220px; min-width: 180px; padding: 8px 12px;
-  border-radius: 8px; border: 1px solid var(--border); background: var(--bg-soft);
-  color: var(--text); font: inherit; font-size: 14px; }
-input[type="search"]:focus { outline: 2px solid var(--accent-dim); outline-offset: -1px; }
-.chip { padding: 6px 12px; border-radius: 999px; font-size: 13px; cursor: pointer;
-  border: 1px solid var(--border); background: var(--bg-soft); color: var(--text-dim);
-  font-family: inherit; }
-.chip[aria-pressed="true"] { border-color: var(--accent-dim); color: var(--accent);
-  background: var(--accent-glow); }
-#device-count { color: var(--text-dim); font-size: 14px; margin: 10px 0 0; }
-.tick { color: var(--accent); }
-.dash { color: var(--text-dim); }
-#device-table-wrap { max-height: 520px; overflow-y: auto; }
+/* ---- install ---- */
+.install { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 26px; }
+.card.main { border-color: var(--accent-line); background:
+  linear-gradient(180deg, rgba(68, 214, 44, 0.07), transparent 55%), var(--surface); }
+.card .k { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--faint); font-weight: 650; }
+.card.main .k { color: var(--accent); }
+.card h3 { font-size: 20px; margin: 8px 0 8px; }
+.card p { color: var(--dim); font-size: 14.8px; margin: 0 0 16px; }
+.card ol { color: var(--dim); font-size: 14.8px; padding-left: 20px; margin: 0 0 20px; }
+.card ol li { margin-bottom: 6px; }
+.card ol li::marker { color: var(--accent); font-weight: 700; }
+pre { background: var(--well); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+  overflow-x: auto; font-size: 13.5px; line-height: 1.65; margin: 0 0 14px; }
+pre code { color: var(--text); }
+.c-com { color: var(--faint); }
+.c-cmd { color: var(--accent-hi); }
+.c-str { color: #ffb86b; }
+.c-kw { color: #c9a7ff; }
+.c-num { color: #7cc7ff; }
+.note { display: flex; gap: 14px; align-items: flex-start; border: 1px solid rgba(229, 180, 74, .35);
+  background: var(--amber-soft); padding: 16px 18px; border-radius: var(--r); margin-top: 18px; font-size: 15px; color: var(--dim); }
+.note svg { width: 20px; height: 20px; color: var(--amber); flex: none; margin-top: 2px; }
+.note strong { color: var(--text); }
+@media (max-width: 960px) { .install { grid-template-columns: 1fr; } }
 
-/* ---- diagram ---- */
-figure { margin: 0 0 8px; }
-figure svg { width: 100%; height: auto; display: block; }
-figcaption { color: var(--text-dim); font-size: 13.5px; margin-top: 6px; }
+/* ---- how ---- */
+.how { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: start; }
+figure.diagram { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 18px; }
+figure.diagram svg { width: 100%; height: auto; display: block; }
+figure.diagram figcaption { color: var(--faint); font-size: 13.5px; margin-top: 10px; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 40px; }
+.fact { border-top: 1px solid var(--border); padding-top: 16px; }
+.fact h3 { font-size: 16px; }
+.fact p { color: var(--dim); font-size: 14.5px; margin: 0; }
+@media (max-width: 960px) { .how { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .facts { grid-template-columns: 1fr; } }
 
-/* ---- misc ---- */
-ul.plain { padding-left: 20px; color: var(--text-dim); }
-ul.plain li { margin-bottom: 6px; }
-ul.plain strong { color: var(--text); font-weight: 560; }
-footer { padding: 40px 0 60px; color: var(--text-dim); font-size: 14px; }
-footer p { margin: 0 0 8px; }
-.note { border-left: 3px solid var(--accent); background: var(--accent-glow);
-  padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 0 0 20px; font-size: 14.5px; }
+/* ---- help ---- */
+.table { border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; background: var(--surface); }
+.table table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.table th, .table td { text-align: left; padding: 13px 18px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.table tr:last-child td { border-bottom: 0; }
+.table th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--faint);
+  background: var(--well); font-weight: 650; }
+.table td:first-child { color: var(--text); width: 40%; }
+.table td { color: var(--dim); }
+.limits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 26px; }
+.limit { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 20px; }
+.limit h3 { font-size: 15.5px; }
+.limit p { color: var(--dim); font-size: 14.2px; margin: 0; }
+@media (max-width: 860px) { .limits { grid-template-columns: 1fr; } .table td:first-child { width: auto; } }
+@media (max-width: 640px) { .table th:first-child { display: none; } .table td { display: block; border: 0; padding: 4px 16px; }
+  .table td:first-child { padding-top: 14px; font-weight: 600; } .table tr td:last-child { padding-bottom: 14px; border-bottom: 1px solid var(--border); } }
+
+/* ---- community ---- */
+.join { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--accent-line);
+  padding: 48px; background: radial-gradient(600px 300px at 90% 0%, rgba(68, 214, 44, 0.2), transparent 70%), var(--surface);
+  display: grid; grid-template-columns: 1.4fr 1fr; gap: 36px; align-items: center; }
+.join h2 { margin-bottom: 10px; }
+.join p { color: var(--dim); margin: 0 0 22px; font-size: 16.5px; }
+.join ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.join li a { display: flex; gap: 12px; align-items: center; padding: 13px 16px; border-radius: 10px;
+  background: var(--well); border: 1px solid var(--border); color: var(--text); font-size: 15px; }
+.join li a:hover { border-color: var(--border-hi); text-decoration: none; background: var(--nav); }
+.join li a small { display: block; color: var(--faint); font-size: 13px; }
+.join li svg { width: 20px; height: 20px; color: var(--accent-hi); flex: none; }
+@media (max-width: 860px) { .join { grid-template-columns: 1fr; padding: 30px; } }
+
+footer { padding: 54px 0 70px; color: var(--faint); font-size: 14px; background: var(--nav); }
+footer .cols3 { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 32px; }
+footer p { margin: 0 0 10px; }
+footer h4 { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .12em; margin: 4px 0 12px; }
+footer ul { list-style: none; padding: 0; margin: 0; }
+footer li { margin-bottom: 7px; }
+footer a { color: var(--dim); }
+@media (max-width: 760px) { footer .cols3 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 
-<nav>
-  <div class="wrap">
-    <a class="brand" href="#top">openrazer<span>-win</span></a>
-    <div class="links">
-      <a href="#install">Install</a>
-      <a href="#usage">Usage</a>
-      <a href="#how" class="opt">How it works</a>
-      <a href="#devices">Devices</a>
-      <a href="#help" class="opt">Troubleshooting</a>
-      <a href="https://github.com/Ar4ikov/openrazer-win">GitHub</a>
-    </div>
-  </div>
-</nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6.5 14h11"/></g></symbol>
+    <symbol id="i-mouse" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6.5" y="3" width="11" height="18" rx="5.5"/><path d="M12 7v3.5"/></g></symbol>
+    <symbol id="i-headset" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="13.5" width="4" height="6.5" rx="1.6"/><rect x="16.5" y="13.5" width="4" height="6.5" rx="1.6"/></g></symbol>
+    <symbol id="i-mousemat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M6 15.5h5"/></g></symbol>
+    <symbol id="i-keypad" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 8h.01M12 8h.01M15.5 8h.01M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h7"/></g></symbol>
+    <symbol id="i-accessory" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/></g></symbol>
+    <symbol id="i-core" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 12h10M7 15h6"/></g></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.14L4 20.5l1.4-4.6A8 8 0 1 1 21 12z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11.5M7 10.5l5 5 5-5M4.5 20h15"/></g></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></g></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5h.01"/></g></symbol>
+    <symbol id="i-bug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M9 7.5V6a3 3 0 0 1 6 0v1.5M3 13h4M17 13h4M4 8l3 2M20 8l-3 2M4 19l3-2M20 19l-3-2"/></g></symbol>
+    <symbol id="i-vote" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11l3 3 7-7"/><rect x="3" y="3" width="18" height="18" rx="3"/></g></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></g></symbol>
+  </defs>
+</svg>
 
-<header id="top">
+<header class="nav">
   <div class="wrap">
-    <h1>Razer control on Windows,<br><span>without Synapse.</span></h1>
-    <p class="lead">
-      A complete port of <a href="https://github.com/openrazer/openrazer">OpenRazer</a> to
-      Windows 10 and 11. The Linux kernel driver becomes user-space HID, D-Bus becomes a loopback
-      daemon, and every per-device quirk is transpiled straight from the upstream C sources.
-    </p>
-    <div class="badges">
-      <span class="badge on">295 devices</span>
-      <span class="badge">Zero dependencies</span>
-      <span class="badge">No kernel driver</span>
-      <span class="badge">No admin rights</span>
-      <span class="badge">No telemetry</span>
-      <span class="badge">GPL-2.0-or-later</span>
-      <span class="badge on">on PyPI</span>
-    </div>
-    <div class="cta">
-      <a class="btn primary" href="#install">Get started</a>
-      <a class="btn" href="https://github.com/Ar4ikov/openrazer-win">View source</a>
-      <a class="btn" href="#devices">Is my device supported?</a>
+    <a class="brand" href="#top" aria-label="OpenRazer for Windows, top of the page">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11.5" fill="none" stroke="#44d62c" stroke-width="3.6"/><circle cx="16" cy="16" r="4.2" fill="#c8ffb8"/></svg>
+      <span>OpenRazer<small>FOR WINDOWS</small></span>
+    </a>
+    <nav class="links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#devices">Devices</a>
+      <a href="#install">Install</a>
+      <a href="#how">How it works</a>
+      <a href="#usage">Developers</a>
+      <a href="#help">Help</a>
+    </nav>
+    <div class="right">
+      <a class="icon-link" href="https://github.com/Ar4ikov/openrazer-win/discussions"><svg aria-hidden="true"><use href="#i-chat"/></svg><span>Discussions</span></a>
+      <a class="icon-link" href="https://github.com/Ar4ikov/openrazer-win"><svg aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a>
     </div>
   </div>
 </header>
 
-<section id="install">
+<main>
+<div class="hero" id="top">
   <div class="wrap">
-    <h2><span class="num">01</span>Install</h2>
-    <p class="sub">Python 3.9 or newer on Windows 10 / 11 (amd64). Nothing else.</p>
-<pre><code><span class="c-cmd">pip install</span> openrazer-win
+    <div>
+      <a class="pill" id="release-pill" href="https://github.com/Ar4ikov/openrazer-win/releases/latest">
+        <b id="release-tag">New</b><span id="release-text">Two layouts for Studio, and a vote on which stays</span><span class="arrow" aria-hidden="true">&rarr;</span>
+      </a>
+      <h1>Your Razer gear on Windows, <em>without&nbsp;Synapse.</em></h1>
+      <p class="lead">
+        <strong>OpenRazer Studio</strong> and a small background service light, tune and remap
+        <strong id="hero-count">295</strong> Razer keyboards, mice, headsets and mousepads. A port of
+        the Linux project <a href="https://github.com/openrazer/openrazer">OpenRazer</a>: open
+        source, no account, no telemetry.
+      </p>
+      <div class="cta">
+        <a class="btn primary" id="download" href="https://github.com/Ar4ikov/openrazer-win/releases/latest/download/openrazer-studio-setup.exe">
+          <svg aria-hidden="true"><use href="#i-download"/></svg>Download Studio</a>
+        <a class="btn" href="#devices">Is my device supported?</a>
+      </div>
+      <div class="meta">
+        <span>Windows 10 and 11</span><span id="download-size">Per-user installer</span><span>No administrator rights</span><span>English, Русский, 中文</span>
+      </div>
+    </div>
+    <div class="shot">
+      <div class="window">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>OpenRazer Studio</span></div>
+        <img src="images/studio-home.png" width="1376" height="900"
+             alt="OpenRazer Studio's home page: a Viper, a BlackWidow Chroma with per-key lighting and a Firefly mousepad, each with its effect, colour and brightness">
+      </div>
+    </div>
+  </div>
+</div>
 
-<span class="c-com"># optional, for Bluetooth-only devices such as the Kraken Kitty V2 BT</span>
-<span class="c-cmd">pip install</span> <span class="c-str">"openrazer-win[ble]"</span></code></pre>
-    <p class="sub" style="margin-bottom:14px">
-      The entire port runs on the standard library — no compiler, no <code>hidapi</code> wheel,
-      no driver signing, no reboot. Prefer a single file? Download
-      <code>openrazer-win.exe</code> from the
-      <a href="https://github.com/Ar4ikov/openrazer-win/releases/latest">latest release</a>; it
-      needs no Python at all.
-    </p>
-    <div class="note">
-      <strong>Close Razer Synapse first.</strong> Synapse holds the device open and will fight you
-      for the LEDs. Run <code>openrazer-win doctor</code> to check.
+<div class="stats" aria-label="In numbers">
+  <div class="wrap">
+    <div class="stat"><b id="s-count">295</b><span>devices it knows</span></div>
+    <div class="stat"><b id="s-upstream">282</b><span>with protocols straight from OpenRazer</span></div>
+    <div class="stat"><b id="s-reported">22</b><span>checked on Windows by their owners</span></div>
+    <div class="stat"><b>0</b><span>accounts, sign-ins or telemetry</span></div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <p class="eyebrow">What it does</p>
+    <h2>What you used Synapse for, on your own PC.</h2>
+    <p class="sub">Studio shows only what your device can do. A mouse gets DPI and polling rate, a
+      keyboard gets per-key lighting and macro keys, a headset gets its sound settings.</p>
+    <div class="features">
+      <article class="feature wide">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/><circle cx="12" cy="12" r="4"/></g></svg></div>
+        <h3>Lighting, down to the key</h3>
+        <p>The effects built into each device (static, spectrum, wave, breathing, reactive,
+          starlight), plus a layer editor for per-key lighting: stack static, gradient, breathing,
+          spectrum, wave, starlight, reactive and ripple layers on the keys you pick. The daemon
+          keeps drawing them after Studio is closed. Music and the Windows accent colour can drive
+          the lights too.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mouse"/></svg></div>
+        <h3>DPI and polling</h3>
+        <p>Sensitivity, separate X and Y, the stages the DPI button steps through, polling rate up to
+          8000&nbsp;Hz, and sensor and scroll-wheel settings on mice that have them.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"/></svg></div>
+        <h3>Buttons and macros</h3>
+        <p>A macro library for macro keys and mouse side buttons, recording on the keyboard with
+          Fn&nbsp;+&nbsp;F9, onboard button memory on the Basilisk&nbsp;V3 and Viper&nbsp;Ultimate,
+          and Snap&nbsp;Tap on any keyboard.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M7 9l3 2.5L7 14M12.5 14H17"/></g></svg></div>
+        <h3>Profiles that follow the app</h3>
+        <p>Save lighting, DPI, polling and bindings as a profile and link it to a program: Studio
+          switches when that program comes to the front.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-headset"/></svg></div>
+        <h3>Headsets</h3>
+        <p>The settings a headset keeps itself, where it has them: sidetone, equalizer, sleep timer,
+          noise cancelling, do-not-disturb. On the BlackShark V2 and V3&nbsp;X HyperSpeed, V2&nbsp;Pro
+          and Barracuda&nbsp;X; on the Kraken Kitty V2 BT, a colour or effect per ear over
+          Bluetooth.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M22 10.5v3M6 10.5v3M9.5 10.5v3"/></g></svg></div>
+        <h3>Batteries at a glance</h3>
+        <p>Each wireless device's charge in the tray, a warning when it runs low, and when it was
+          last charged.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 11v3M6 12.5h3M15 12h.01M17.5 13.5h.01"/></g></svg></div>
+        <h3>Games with Razer Chroma</h3>
+        <p>The daemon answers the Chroma SDK's REST API on <code>127.0.0.1:54235</code>, and a
+          stand-in for the SDK's DLL passes a game's lighting on, so Chroma games light your
+          devices with Synapse gone.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="9" r="4.5"/><circle cx="16" cy="9" r="4.5"/><circle cx="12" cy="15.5" r="4.5"/></g></svg></div>
+        <h3>OpenRGB</h3>
+        <p>Switched on, the daemon speaks OpenRGB's SDK protocol on port 6742: OpenRGB and the
+          programs built on it see every device here, key by key.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></g></svg></div>
+        <h3>Music and accent colour</h3>
+        <p>Keys that pulse with whatever is playing, or every device in the colour Windows is set
+          to, following it when it changes.</p>
+      </article>
+      <article class="feature">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></g></svg></div>
+        <h3>Keeps itself current</h3>
+        <p>Studio looks for a new release once a day and installs it from its Updates page, after
+          checking the download against the checksum published with the release. The daily look
+          can be turned off.</p>
+      </article>
+      <article class="feature">
+        <span class="tag">Experimental</span>
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21h8M7.5 13.5h5"/></g></svg></div>
+        <h3>DPI on screen</h3>
+        <p>On mice that report it, pressing the DPI button shows the new value in a small hint;
+          switching the onboard profile says which. Off until you turn it on in Settings.</p>
+      </article>
     </div>
   </div>
 </section>
 
-<section id="usage">
+<section class="alt gallery" id="screens">
   <div class="wrap">
-    <h2><span class="num">02</span>Usage</h2>
-    <p class="sub">A command line, a Python API and a small graphical panel — pick whichever suits.</p>
-
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" aria-selected="true" data-panel="p-cli">Command line</button>
-      <button class="tab" role="tab" aria-selected="false" data-panel="p-py">Python</button>
-      <button class="tab" role="tab" aria-selected="false" data-panel="p-gui">GUI</button>
+    <p class="eyebrow">Studio</p>
+    <h2>One window for every device.</h2>
+    <p class="sub">Drawn in Studio's own outlines, lit the way each device is lit right now.</p>
+    <div class="tabs" role="tablist" aria-label="Screens">
+      <button class="tab" role="tab" aria-selected="true" aria-controls="g-lighting" id="t-lighting">Per-key lighting</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="g-perf" id="t-perf">Performance</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="g-sound" id="t-sound">Headset</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="g-int" id="t-int">Integrations</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="g-looks" id="t-looks">Two layouts</button>
     </div>
-
-    <div class="panel" id="p-cli" role="tabpanel">
-<pre><code><span class="c-com"># start the background service, then look around</span>
-<span class="c-cmd">openrazer-win</span> daemon start
-<span class="c-cmd">openrazer-win</span> list
-<span class="c-cmd">openrazer-win</span> info
-
-<span class="c-com"># lighting</span>
-<span class="c-cmd">openrazer-win</span> effect static red
-<span class="c-cmd">openrazer-win</span> effect spectrum
-<span class="c-cmd">openrazer-win</span> effect wave --direction 2
-<span class="c-cmd">openrazer-win</span> effect breath_dual <span class="c-str">"#ff0080"</span> --colour2 cyan
-<span class="c-cmd">openrazer-win</span> effect ripple green   <span class="c-com"># follows your typing</span>
-
-<span class="c-com"># one colour per zone -- on the Bluetooth headset, one per ear</span>
-<span class="c-cmd">openrazer-win</span> zones
-<span class="c-cmd">openrazer-win</span> zones red blue
-
-<span class="c-com"># named lighting profiles, kept on this PC</span>
-<span class="c-cmd">openrazer-win</span> profile save night
-<span class="c-cmd">openrazer-win</span> profile load night
-
-<span class="c-com"># settings</span>
-<span class="c-cmd">openrazer-win</span> brightness 60
-<span class="c-cmd">openrazer-win</span> dpi 1800
-<span class="c-cmd">openrazer-win</span> poll-rate 1000
-<span class="c-cmd">openrazer-win</span> battery
-
-<span class="c-com"># start the daemon with Windows (per-user, no admin rights)</span>
-<span class="c-cmd">openrazer-win</span> autostart enable</code></pre>
-      <p class="sub" style="margin:0">
-        Every command accepts <code>--device</code> (serial, product id or part of the name),
-        <code>--zone</code> and <code>--json</code>. Autostart writes a single
-        <code>HKCU\…\Run</code> entry, so it shows up in Task Manager's Startup tab too.
-      </p>
+    <div class="panel" id="g-lighting" role="tabpanel" aria-labelledby="t-lighting">
+      <div class="window"><img src="images/studio-lighting.png" width="1376" height="900" loading="lazy"
+        alt="The lighting editor: three layers (Typing, WASD, Rainbow) on a BlackWidow Chroma, with the keys each one covers"></div>
+      <p class="caption">Layers stack from the bottom up. Pick a layer, click or drag across keys to give it
+        those keys, and see the result on the drawing as the device will show it.</p>
     </div>
-
-    <div class="panel" id="p-py" role="tabpanel" hidden>
-<pre><code><span class="c-kw">from</span> openrazer_win.client <span class="c-kw">import</span> DeviceManager
-
-<span class="c-kw">for</span> device <span class="c-kw">in</span> DeviceManager().devices:
-    print(device.name, device.serial, device.firmware_version)
-
-    device.fx.static(<span class="c-str">0</span>, <span class="c-str">255</span>, <span class="c-str">0</span>)
-    device.brightness = <span class="c-str">75</span>
-
-    <span class="c-kw">if</span> device.has(<span class="c-str">'dpi'</span>):
-        device.dpi = (<span class="c-str">1800</span>, <span class="c-str">1800</span>)
-
-<span class="c-com"># per-key lighting, same shape as upstream's fx.advanced</span>
-keyboard = DeviceManager().by_name(<span class="c-str">'BlackWidow'</span>)[<span class="c-str">0</span>]
-matrix = keyboard.fx.advanced
-<span class="c-kw">for</span> row <span class="c-kw">in</span> range(matrix.rows):
-    <span class="c-kw">for</span> column <span class="c-kw">in</span> range(matrix.columns):
-        matrix[row, column] = (<span class="c-str">255</span>, <span class="c-str">0</span>, <span class="c-str">128</span>)
-matrix.draw()
-
-<span class="c-com"># one colour per zone, sent as a single write where the device allows it</span>
-headset = DeviceManager().by_name(<span class="c-str">'Kraken Kitty V2 BT'</span>)[<span class="c-str">0</span>]
-headset.colour_zones()                          <span class="c-com"># ['left', 'right']</span>
-headset.set_colour_zones([(<span class="c-str">255</span>, <span class="c-str">0</span>, <span class="c-str">0</span>), (<span class="c-str">0</span>, <span class="c-str">0</span>, <span class="c-str">255</span>)])</code></pre>
-      <p class="sub" style="margin:0">
-        The API mirrors upstream's <code>openrazer.client</code>, so Linux scripts usually port by
-        changing the import. No daemon? <code>DeviceManager(direct=True)</code> opens the HID
-        handles in-process.
-      </p>
+    <div class="panel" id="g-perf" role="tabpanel" aria-labelledby="t-perf" hidden>
+      <div class="window"><img src="images/studio-performance.png" width="1376" height="900" loading="lazy"
+        alt="A Basilisk V4 Pro's Performance tab: sensitivity, sensitivity stages, sensor rotation and lift-off, polling rate and scroll wheel"></div>
+      <p class="caption">A Basilisk&nbsp;V4&nbsp;Pro: the stages its DPI button steps through, its sensor and its
+        scroll wheel. Each setting appears only on devices that have it.</p>
     </div>
-
-    <div class="panel" id="p-gui" role="tabpanel" hidden>
-<pre><code><span class="c-cmd">openrazer-studio-setup.exe</span></code></pre>
-      <p class="sub" style="margin:0">
-        OpenRazer Studio, from the release: every device drawn from its own product photo and lit as
-        it is now, one-click effects and colours, per-key lighting in layers, DPI and its stages,
-        battery, profiles that follow the app in front, and a macro library &mdash; in English or
-        Russian. The installer needs no administrator rights, brings the daemon with it, and repairs
-        or removes Studio from <em>Settings &rsaquo; Apps</em>. The classic panel,
-        <code>openrazer-win-gui.exe</code>, is still in the release as a single file.
-      </p>
-      <img src="images/studio-lighting.png" alt="OpenRazer Studio: per-key lighting in layers" style="width:100%;margin-top:14px;border-radius:12px">
-      <img src="images/studio-home.png" alt="OpenRazer Studio: every device at a glance" style="width:100%;margin-top:14px;border-radius:12px">
+    <div class="panel" id="g-sound" role="tabpanel" aria-labelledby="t-sound" hidden>
+      <div class="window"><img src="images/studio-sound.png" width="1376" height="900" loading="lazy"
+        alt="A BlackShark V2 HyperSpeed's Sound tab: microphone, hearing your own voice, do not disturb, the receiver's light and the equalizer"></div>
+      <p class="caption">A BlackShark&nbsp;V2&nbsp;HyperSpeed: settings the headset keeps itself, so they also
+        apply on a phone or a console.</p>
     </div>
-  </div>
-</section>
-
-<section id="how">
-  <div class="wrap">
-    <h2><span class="num">03</span>How it works</h2>
-    <p class="sub">
-      The Linux stack is a kernel module plus a D-Bus daemon. Neither exists on Windows, so each
-      layer gets a direct replacement.
-    </p>
-
-    <figure>
-      <svg viewBox="0 0 900 340" role="img" aria-labelledby="arch-title">
-        <title id="arch-title">Linux and Windows layer stacks side by side, with the Razer vendor protocol shared between them</title>
-        <defs>
-          <style>
-            .lbl { font: 13px var(--sans, sans-serif); fill: var(--text); }
-            .lbl-s { font: 11px var(--mono, monospace); fill: var(--text-dim); }
-            .hdr { font: 600 13px var(--sans, sans-serif); fill: var(--text-dim);
-                   letter-spacing: .06em; }
-            .box { fill: var(--bg-raised); stroke: var(--border); stroke-width: 1; rx: 8; }
-            .box-a { fill: var(--accent-glow); stroke: var(--accent-dim); stroke-width: 1; rx: 8; }
-            .arrow { stroke: var(--border); stroke-width: 1.5; fill: none; }
-          </style>
-          <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
-                  orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="var(--border)"/></marker>
-        </defs>
-
-        <text class="hdr" x="30" y="24">LINUX (UPSTREAM)</text>
-        <text class="hdr" x="500" y="24">WINDOWS (THIS PORT)</text>
-
-        <rect class="box" x="30" y="38" width="330" height="52"/>
-        <text class="lbl" x="46" y="60">openrazer.client</text>
-        <text class="lbl-s" x="46" y="78">D-Bus session bus</text>
-
-        <rect class="box" x="30" y="102" width="330" height="52"/>
-        <text class="lbl" x="46" y="124">openrazer-daemon</text>
-        <text class="lbl-s" x="46" y="142">python + dbus-python</text>
-
-        <rect class="box-a" x="30" y="166" width="330" height="62"/>
-        <text class="lbl" x="46" y="188">razerkbd.ko / razermouse.ko</text>
-        <text class="lbl-s" x="46" y="206">sysfs attributes, usb_control_msg()</text>
-        <text class="lbl-s" x="46" y="221">kernel space — needs DKMS</text>
-
-        <rect class="box" x="30" y="240" width="330" height="46"/>
-        <text class="lbl" x="46" y="262">usbhid / usbcore</text>
-
-        <rect class="box" x="500" y="38" width="370" height="52"/>
-        <text class="lbl" x="516" y="60">openrazer_win.client</text>
-        <text class="lbl-s" x="516" y="78">JSON-RPC over loopback TCP</text>
-
-        <rect class="box" x="500" y="102" width="370" height="52"/>
-        <text class="lbl" x="516" y="124">openrazer_win.daemon</text>
-        <text class="lbl-s" x="516" y="142">bearer token, hot-plug watcher</text>
-
-        <rect class="box-a" x="500" y="166" width="370" height="62"/>
-        <text class="lbl" x="516" y="188">openrazer_win.devices</text>
-        <text class="lbl-s" x="516" y="206">565 recipes transpiled from the same C</text>
-        <text class="lbl-s" x="516" y="221">user space — pip install, no reboot</text>
-
-        <rect class="box" x="500" y="240" width="370" height="46"/>
-        <text class="lbl" x="516" y="262">hid.dll + setupapi.dll via ctypes</text>
-
-        <path class="arrow" d="M368 197 L492 197" marker-end="url(#ah)"/>
-        <text class="lbl-s" x="376" y="190" style="fill:var(--accent)">transpiled</text>
-
-        <rect class="box" x="30" y="298" width="840" height="34"/>
-        <text class="lbl" x="46" y="320">Razer vendor protocol — one 90-byte HID feature report, XOR checksum over bytes 2–87</text>
-      </svg>
-      <figcaption>The protocol is identical on both sides; only the transport and the quirk
-        storage differ.</figcaption>
-    </figure>
-
-    <h3>The interesting part: transpiled quirks</h3>
-    <p class="sub">
-      OpenRazer's drivers encode roughly 20 000 lines of per-device behaviour as
-      <code>switch (device->usb_pid)</code> statements — which report builder to call, which LED id,
-      which transaction id. Hand-porting that would guarantee drift from upstream.
-    </p>
-    <p class="sub">
-      Instead a transpiler parses the C, folds every switch against each known product id, and emits
-      a tiny program per (attribute, device):
-    </p>
-<pre><code>[{<span class="c-str">"op"</span>: <span class="c-str">"build"</span>, <span class="c-str">"fn"</span>: <span class="c-str">"razer_chroma_extended_matrix_effect_static"</span>,
-  <span class="c-str">"args"</span>: [{<span class="c-str">"k"</span>: <span class="c-str">"const"</span>, <span class="c-str">"value"</span>: 1}, {<span class="c-str">"k"</span>: <span class="c-str">"var"</span>, <span class="c-str">"name"</span>: <span class="c-str">"led_id"</span>},
-           {<span class="c-str">"k"</span>: <span class="c-str">"rgb"</span>, <span class="c-str">"offset"</span>: 0}]},
- {<span class="c-str">"op"</span>: <span class="c-str">"txid"</span>, <span class="c-str">"value"</span>: {<span class="c-str">"k"</span>: <span class="c-str">"const"</span>, <span class="c-str">"value"</span>: 63}},
- {<span class="c-str">"op"</span>: <span class="c-str">"send"</span>}]</code></pre>
-    <p class="sub">
-      637 distinct recipes cover all 286 USB devices, and a runtime interpreter executes them. Tracking
-      a new upstream release means re-running the transpiler, not rewriting Python.
-    </p>
-
-    <div class="grid" style="margin-top:26px">
-      <div class="card">
-        <span class="ico">🔌</span>
-        <h4>Finding the device</h4>
-        <p>The kernel addresses a USB interface directly. Windows exposes each as its own HID
-          collection, so the port picks the one whose path carries the matching <code>&amp;mi_XX</code>
-          <em>and</em> declares a 90-byte feature report.</p>
+    <div class="panel" id="g-int" role="tabpanel" aria-labelledby="t-int" hidden>
+      <div class="window"><img src="images/studio-integrations.png" width="1376" height="900" loading="lazy"
+        alt="The Integrations page: Razer Chroma games, OpenRGB, the Windows accent colour, music, and the local API, with ideas to vote on"></div>
+      <p class="caption">Each integration has a page of its own. The ideas at the bottom are not built yet;
+        each one links to a Discussion to vote on.</p>
+    </div>
+    <div class="panel" id="g-looks" role="tabpanel" aria-labelledby="t-looks" hidden>
+      <div class="pair">
+        <figure><div class="window"><img src="images/studio-layout-list.png" width="1128" height="790" loading="lazy"
+          alt="Settings in the List layout: groups as headings over thin lines"></div>
+          <figcaption>List: groups as headings over thin lines.</figcaption></figure>
+        <figure><div class="window"><img src="images/studio-layout-cards.png" width="1128" height="790" loading="lazy"
+          alt="Settings in the Cards layout: each group in a box with its buttons along the bottom"></div>
+          <figcaption>Cards: each group in a box, its buttons along the bottom.</figcaption></figure>
       </div>
-      <div class="card">
-        <span class="ico">🔓</span>
-        <h4>Exclusive access</h4>
-        <p>Windows denies read/write on keyboard and mouse collections. Feature-report IOCTLs are
-          <code>FILE_ANY_ACCESS</code>, so the port falls back to a zero-access handle and still
-          talks to the device.</p>
-      </div>
-      <div class="card">
-        <span class="ico">🧪</span>
-        <h4>Tested without hardware</h4>
-        <p>A built-in emulator validates CRCs and answers the protocol. 315 tests plus a fleet
-          simulation exercise every capability of all 276 USB devices on every commit.</p>
-      </div>
-      <div class="card">
-        <span class="ico">⌨️</span>
-        <h4>Ripple on Windows</h4>
-        <p>Upstream reads <code>/dev/input</code> to place ripples. Here a low-level keyboard hook
-          observes key presses — it never swallows or synthesises input — and the host renders the
-          frames.</p>
-      </div>
-      <div class="card">
-        <span class="ico">💾</span>
-        <h4>State that survives sleep</h4>
-        <p>Windows cuts USB power on suspend. The daemon records what was applied per serial and
-          replays it when the device reappears.</p>
-      </div>
-      <div class="card">
-        <span class="ico">🎧</span>
-        <h4>A second protocol</h4>
-        <p>Kraken headsets predate the control report: they expose the lighting controller's RAM.
-          Colours go to fixed addresses, then one byte says what to do with them — ported from
-          <code>razerkraken_driver.c</code> by hand, since it has no switch tables to transpile.</p>
-      </div>
-      <div class="card">
-        <span class="ico">📡</span>
-        <h4>A protocol nobody documented</h4>
-        <p>The Kraken Kitty V2 BT has no USB data mode, so upstream has no driver for it. Its
-          lighting was recovered here from a Bluetooth HCI capture: a vendor GATT service whose UUID
-          spells <code>Amel-RazerBLE</code>, taking <code>c4 00 06</code> and one RGB triple per
-          ear. Each ear can be given its own colour, in a single write. It stores none of it, so
-          the colour is held for as long as the daemon runs, and named profiles keep as many of
-          those as you like.</p>
-      </div>
-      <div class="card">
-        <span class="ico">🎚️</span>
-        <h4>A headset with no lights</h4>
-        <p>The BlackShark V2 HyperSpeed is a MediaTek design: 64-byte reports with a sequence number
-          and a checksum, and a receiver that answers for itself and forwards the rest. There is
-          nothing to light, but sidetone, the equalizer and the sleep timer live in the headset,
-          and <code>openrazer-win headset</code> and Studio reach all of them.</p>
-      </div>
-      <div class="card">
-        <span class="ico">🎮</span>
-        <h4>Games with Razer Chroma, no Synapse</h4>
-        <p>The daemon answers Razer's Chroma SDK REST API on its usual port, and a stand-in for the
-          SDK's DLL, put beside a game, passes the game's lighting on to it. Keyboards key by key,
-          a mouse's logo and wheel, a headset's ears; and your own lighting back when the game
-          closes.</p>
-      </div>
-      <div class="card">
-        <span class="ico">🌈</span>
-        <h4>OpenRGB, answered by the daemon</h4>
-        <p>Switched on, the daemon answers OpenRGB's SDK protocol on port 6742, so OpenRGB and the
-          programs built on its SDK see every device here: a keyboard as a matrix of its keys, the
-          device's own effects as modes, and Direct for a colour per LED, with your own lighting
-          back when the program disconnects.</p>
-      </div>
-      <div class="card">
-        <span class="ico">🔐</span>
-        <h4>Local only</h4>
-        <p>The daemon binds loopback, generates a random bearer token in an owner-only file, and
-          exposes a fixed allowlist of methods. It never touches the network.</p>
-      </div>
+      <p class="caption">Studio comes in both for now. Switch at the top of Settings, and
+        <a href="https://github.com/Ar4ikov/openrazer-win/discussions/62">vote for the one to keep</a>.</p>
     </div>
   </div>
 </section>
 
 <section id="devices">
   <div class="wrap">
-    <h2><span class="num">04</span>Supported devices</h2>
-    <p class="sub">
-      Every product id OpenRazer knows about, generated from the upstream device classes. Search by
-      name, or filter by category.
-    </p>
-
-    <div class="filters">
-      <input type="search" id="device-search" placeholder="Search 281 devices — try “BlackWidow”, “Viper”, “0203”…" aria-label="Search devices">
-      <button class="chip" data-type="" aria-pressed="true">All</button>
-      <button class="chip" data-type="keyboard" aria-pressed="false">Keyboards</button>
-      <button class="chip" data-type="mouse" aria-pressed="false">Mice</button>
-      <button class="chip" data-type="mousemat" aria-pressed="false">Mousepads</button>
-      <button class="chip" data-type="keypad" aria-pressed="false">Keypads</button>
-      <button class="chip" data-type="headset" aria-pressed="false">Headsets</button>
-      <button class="chip" data-type="accessory" aria-pressed="false">Accessories</button>
+    <div class="head">
+      <div>
+        <p class="eyebrow">Devices</p>
+        <h2>Is my device supported?</h2>
+        <p class="sub">Each row is what Studio would show for that device: the table is built from
+          the capability report the daemon gives Studio, and CI checks it is current on every
+          change. Click a device for its effects, its settings and where its protocol comes from.</p>
+      </div>
     </div>
 
-    <div class="scroll" id="device-table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Device</th><th>Type</th><th>Product&nbsp;id</th>
-            <th>Matrix</th><th>Max&nbsp;DPI</th><th>Battery</th>
-          </tr>
-        </thead>
-        <tbody id="device-rows">
-          <tr><td colspan="6" style="color:var(--text-dim)">Loading…</td></tr>
-        </tbody>
-      </table>
+    <div class="toolbar">
+      <label class="search"><span class="sr">Search devices</span>
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="search" id="q" placeholder="Name or product id, e.g. Viper or 0099" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="chips" id="types" role="group" aria-label="Kind of device"></div>
     </div>
-    <p id="device-count"></p>
+    <div class="filters2" role="group" aria-label="Only devices that">
+      <span class="label">Only:</span>
+      <button class="chip toggle" data-f="reported" aria-pressed="false">Reported by owners</button>
+      <button class="chip toggle" data-f="perkey" aria-pressed="false">Per-key lighting</button>
+      <button class="chip toggle" data-f="battery" aria-pressed="false">Battery</button>
+      <button class="chip toggle" data-f="dpi" aria-pressed="false">DPI</button>
+      <button class="chip toggle" data-f="sound" aria-pressed="false">Headset sound</button>
+    </div>
+
+    <div class="list">
+      <div class="cols" aria-hidden="true">
+        <span>Device</span><span>Lighting</span><span>Max DPI</span><span>Polling</span><span>Battery</span><span>Status</span><span></span>
+      </div>
+      <div class="scrollbox" id="rows" aria-live="polite">
+        <div class="empty"><b>Loading the device list…</b></div>
+      </div>
+    </div>
+    <div class="count"><span id="count"></span><span id="source"></span></div>
+    <div class="legend" aria-label="What the status means">
+      <span><span class="st works">Works</span> an owner says it works on Windows</span>
+      <span><span class="st partly">Partly</span> some of it works, or only some was checked</span>
+      <span><span class="st pending">Waiting</span> a fix shipped, its owner has not said yet</span>
+      <span><span class="st">OpenRazer</span> <span class="st">OpenRazer PR</span> <span class="st">This port</span>
+        no Windows report yet; where its protocol comes from</span>
+    </div>
+    <div class="note" style="margin-top:22px">
+      <svg aria-hidden="true"><use href="#i-bug"/></svg>
+      <div><strong>Not listed, or not working?</strong> Run <code>openrazer-win doctor</code> and
+        <a href="https://github.com/Ar4ikov/openrazer-win/issues/new/choose">open an issue</a> with
+        its output. A device that works for you is worth an issue too: that is how it gets its
+        <span class="st works" style="font-size:12px">Works</span> badge.</div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="install">
+  <div class="wrap">
+    <p class="eyebrow">Install</p>
+    <h2>Two minutes, no reboot.</h2>
+    <p class="sub">Everything runs in user space through the Windows HID stack: no kernel driver,
+      nothing to restart. The one exception is the old DeathAdder&nbsp;3.5G, which needs a filter
+      driver that Studio installs for it.</p>
+    <div class="install">
+      <div class="card main">
+        <span class="k">Recommended</span>
+        <h3>OpenRazer Studio</h3>
+        <p>The app and the daemon in one installer, for your Windows account only.</p>
+        <ol>
+          <li>Close Razer Synapse, so it lets go of your devices.</li>
+          <li>Run <code>openrazer-studio-setup.exe</code>. No administrator rights needed.</li>
+          <li>Studio opens with your devices on its home page.</li>
+        </ol>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/Ar4ikov/openrazer-win/releases/latest/download/openrazer-studio-setup.exe"><svg aria-hidden="true"><use href="#i-download"/></svg>Download</a>
+          <a class="btn sm" href="https://github.com/Ar4ikov/openrazer-win/releases/latest">All files</a>
+        </div>
+        <p style="margin:16px 0 0;font-size:13.5px;color:var(--faint)">Repair and uninstall from
+          <em>Settings › Apps</em>. Studio checks for updates once a day; that can be turned off.
+          The files are not code-signed, so SmartScreen may ask; <code>SHA256SUMS.txt</code> in
+          the release lists their checksums.</p>
+      </div>
+      <div class="card">
+        <span class="k">Python 3.9+</span>
+        <h3>From PyPI</h3>
+        <p>The daemon, the command line and the Python API. Standard library only.</p>
+<pre><code><span class="c-cmd">pip install</span> openrazer-win
+<span class="c-com"># Bluetooth-only devices such as</span>
+<span class="c-com"># the Kraken Kitty V2 BT</span>
+<span class="c-cmd">pip install</span> <span class="c-str">"openrazer-win[ble]"</span></code></pre>
+        <p style="margin:0;font-size:14px">The release's executables already include Bluetooth.</p>
+      </div>
+      <div class="card">
+        <span class="k">No Python</span>
+        <h3>Single files</h3>
+        <p>From the <a href="https://github.com/Ar4ikov/openrazer-win/releases/latest">latest release</a>:</p>
+        <ul style="color:var(--dim);font-size:14.5px;padding-left:18px;margin:0">
+          <li><code>openrazer-win.exe</code>, the command line</li>
+          <li style="margin-top:6px"><code>openrazer-win-gui.exe</code>, the old control panel, kept for those who use it</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note">
+      <svg aria-hidden="true"><use href="#i-warn"/></svg>
+      <div><strong>Synapse and OpenRGB's own Razer support talk to the same devices.</strong> Run one
+        program per device: close Synapse, and in OpenRGB untick the Razer devices and let it reach
+        them through the daemon's OpenRGB server instead. <code>openrazer-win doctor</code> shows what
+        Windows sees.</div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2>The Linux driver, moved to user space.</h2>
+    <p class="sub">On Linux, OpenRazer is a kernel module and a D-Bus service. Windows has neither, so
+      each layer has a replacement, and the device protocol stays the same 90-byte report.</p>
+    <div class="how">
+      <figure class="diagram">
+        <svg viewBox="0 0 640 400" role="img" aria-labelledby="arch-t">
+          <title id="arch-t">The Linux and Windows layers side by side; the device protocol is shared</title>
+          <style>
+            .t { font: 14px "Segoe UI", system-ui, sans-serif; fill: #ecedef; }
+            .s { font: 11.5px ui-monospace, Consolas, monospace; fill: #a4a9b0; }
+            .h { font: 700 11px "Segoe UI", system-ui, sans-serif; fill: #6f757d; letter-spacing: .14em; }
+            .b { fill: #23262a; stroke: #3b4047; }
+            .a { fill: rgba(68, 214, 44, .12); stroke: rgba(68, 214, 44, .55); }
+            .ar { stroke: #44d62c; stroke-width: 1.6; fill: none; }
+          </style>
+          <text class="h" x="16" y="20">LINUX (OPENRAZER)</text>
+          <text class="h" x="336" y="20">WINDOWS (THIS PORT)</text>
+          <rect class="b" x="16" y="34" width="288" height="56" rx="9"/>
+          <text class="t" x="32" y="58">openrazer client</text><text class="s" x="32" y="77">D-Bus session bus</text>
+          <rect class="b" x="16" y="102" width="288" height="56" rx="9"/>
+          <text class="t" x="32" y="126">openrazer-daemon</text><text class="s" x="32" y="145">Python + dbus-python</text>
+          <rect class="a" x="16" y="170" width="288" height="70" rx="9"/>
+          <text class="t" x="32" y="194">razerkbd.ko, razermouse.ko…</text><text class="s" x="32" y="213">switch (usb_pid) in C</text><text class="s" x="32" y="229">kernel space, built with DKMS</text>
+          <rect class="b" x="16" y="252" width="288" height="50" rx="9"/>
+          <text class="t" x="32" y="282">usbhid</text>
+          <rect class="b" x="336" y="34" width="288" height="56" rx="9"/>
+          <text class="t" x="352" y="58">Studio, CLI, Python client</text><text class="s" x="352" y="77">JSON-RPC on 127.0.0.1, token</text>
+          <rect class="b" x="336" y="102" width="288" height="56" rx="9"/>
+          <text class="t" x="352" y="126">openrazer-win daemon</text><text class="s" x="352" y="145">hot-plug, effects, macros, state</text>
+          <rect class="a" x="336" y="170" width="288" height="70" rx="9"/>
+          <text class="t" x="352" y="194" id="d-recipes">637 recipes</text><text class="s" x="352" y="213">transpiled from the same C</text><text class="s" x="352" y="229">user space, no reboot</text>
+          <rect class="b" x="336" y="252" width="288" height="50" rx="9"/>
+          <text class="t" x="352" y="275">hid.dll + setupapi.dll</text><text class="s" x="352" y="293">WinRT for Bluetooth LE</text>
+          <path class="ar" d="M306 205 H330" marker-end="url(#ah)"/>
+          <defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#44d62c"/></marker></defs>
+          <rect class="b" x="16" y="322" width="608" height="58" rx="9"/>
+          <text class="t" x="32" y="347">Razer's vendor protocol: one 90-byte HID feature report</text>
+          <text class="s" x="32" y="366">the same bytes on both sides; XOR checksum over bytes 2 to 87</text>
+        </svg>
+        <figcaption>Only the transport and the place the quirks are kept differ.</figcaption>
+      </figure>
+      <div>
+        <h3>Transpiled, not rewritten</h3>
+        <p style="color:var(--dim);margin:0 0 14px">OpenRazer's drivers keep their per-device behaviour in
+          <code>switch (usb_pid)</code> statements: which report to build, which LED, which
+          transaction id. A transpiler reads that C, folds each switch for every product id, and
+          writes a small program per attribute and device:</p>
+<pre><code>[{<span class="c-str">"op"</span>: <span class="c-str">"build"</span>, <span class="c-str">"target"</span>: <span class="c-str">"request"</span>,
+  <span class="c-str">"fn"</span>: <span class="c-str">"razer_chroma_mouse_extended_matrix_effect_static"</span>,
+  <span class="c-str">"args"</span>: [{<span class="c-str">"k"</span>: <span class="c-str">"const"</span>, <span class="c-str">"value"</span>: <span class="c-num">1</span>},
+           {<span class="c-str">"k"</span>: <span class="c-str">"var"</span>, <span class="c-str">"name"</span>: <span class="c-str">"led_id"</span>},
+           {<span class="c-str">"k"</span>: <span class="c-str">"rgb"</span>, <span class="c-str">"offset"</span>: <span class="c-num">0</span>}]},
+ {<span class="c-str">"op"</span>: <span class="c-str">"txid"</span>, <span class="c-str">"target"</span>: <span class="c-str">"request"</span>,
+  <span class="c-str">"value"</span>: {<span class="c-str">"k"</span>: <span class="c-str">"const"</span>, <span class="c-str">"value"</span>: <span class="c-num">63</span>}},
+ {<span class="c-str">"op"</span>: <span class="c-str">"send"</span>}, {<span class="c-str">"op"</span>: <span class="c-str">"stop"</span>}]</code></pre>
+        <p style="color:var(--dim);margin:0">Following a new OpenRazer release means running the
+          transpiler again, not porting code by hand. Devices still in an open OpenRazer pull
+          request come in as patches to its source, and CI checks that the data matches what the
+          generators produce.</p>
+      </div>
+    </div>
+    <div class="facts">
+      <div class="fact"><h3>Protocols OpenRazer doesn't have</h3>
+        <p>The BlackShark V2 and V3&nbsp;X HyperSpeed, V2&nbsp;Pro and Barracuda&nbsp;X speak protocols of
+          their own, ported from other open-source projects, open OpenRazer pull requests and
+          owners' captures. The Kraken Kitty V2
+          BT's Bluetooth protocol was recovered here from a capture: a vendor GATT service whose UUID
+          spells <code>Amel-RazerBLE</code>.</p></div>
+      <div class="fact"><h3>Tested without the hardware</h3>
+        <p>An emulator answers the protocol and checks every checksum. On every change, a fleet
+          simulation builds each of the <span id="usb-count">294</span> USB devices and calls every
+          capability it reports.</p></div>
+      <div class="fact"><h3>Survives sleep</h3>
+        <p>Windows cuts USB power when the PC sleeps. The daemon notices, opens each device again and
+          sets it up again: lighting, driver mode, polling rate and the keys it handles.</p></div>
+      <div class="fact"><h3>Local only</h3>
+        <p>The daemon, its Chroma and its OpenRGB servers listen on <code>127.0.0.1</code> only; the
+          daemon's API needs a per-user token, and the daemon connects nowhere. Studio goes online to
+          check for updates and fetch product photos, and the filter driver is downloaded only when
+          you install it.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="usage">
+  <div class="wrap">
+    <p class="eyebrow">Developers</p>
+    <h2>Scripts, a CLI and a local API.</h2>
+    <p class="sub">Everything Studio does goes through the daemon's JSON-RPC API on 127.0.0.1, and the
+      same API is yours: from the command line, from Python, or from anything that speaks TCP.</p>
+    <div class="tabs" role="tablist" aria-label="Interfaces">
+      <button class="tab" role="tab" aria-selected="true" aria-controls="u-cli" id="t-cli">Command line</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="u-py" id="t-py">Python</button>
+    </div>
+    <div class="panel" id="u-cli" role="tabpanel" aria-labelledby="t-cli">
+<pre><code><span class="c-com"># what is connected, and what each device can do</span>
+<span class="c-cmd">openrazer-win</span> list
+<span class="c-cmd">openrazer-win</span> info BlackWidow
+
+<span class="c-com"># lighting; --device takes a serial, a product id or part of the name</span>
+<span class="c-cmd">openrazer-win</span> effect static red --device Viper
+<span class="c-cmd">openrazer-win</span> effect wave --direction 2
+<span class="c-cmd">openrazer-win</span> effect ripple green          <span class="c-com"># follows your typing</span>
+<span class="c-cmd">openrazer-win</span> effect music red --zone left   <span class="c-com"># one ear of a headset</span>
+
+<span class="c-com"># mouse</span>
+<span class="c-cmd">openrazer-win</span> dpi <span class="c-num">1800</span>
+<span class="c-cmd">openrazer-win</span> dpi-stages --next              <span class="c-com"># bind it to a hotkey</span>
+<span class="c-cmd">openrazer-win</span> poll-rate <span class="c-num">1000</span>
+
+<span class="c-com"># keys, headsets, profiles</span>
+<span class="c-cmd">openrazer-win</span> macro record M1
+<span class="c-cmd">openrazer-win</span> snaptap on
+<span class="c-cmd">openrazer-win</span> headset sidetone <span class="c-num">8</span>
+<span class="c-cmd">openrazer-win</span> profile save night
+
+<span class="c-com"># integrations and the service</span>
+<span class="c-cmd">openrazer-win</span> integration chroma on
+<span class="c-cmd">openrazer-win</span> autostart enable
+<span class="c-cmd">openrazer-win</span> doctor</code></pre>
+      <p class="caption" style="margin-top:4px"><code>openrazer-win --help</code> lists all 21
+        commands, and <code>openrazer-win &lt;command&gt; --help</code> explains each one.</p>
+    </div>
+    <div class="panel" id="u-py" role="tabpanel" aria-labelledby="t-py" hidden>
+<pre><code><span class="c-kw">from</span> openrazer_win.client <span class="c-kw">import</span> DeviceManager
+
+manager = DeviceManager()
+<span class="c-kw">for</span> device <span class="c-kw">in</span> manager.devices:
+    print(device.name, device.serial, device.firmware_version)
+    <span class="c-kw">if</span> device.fx.has(<span class="c-str">'static'</span>):
+        device.fx.static(<span class="c-num">0</span>, <span class="c-num">255</span>, <span class="c-num">0</span>)
+    <span class="c-kw">if</span> device.has(<span class="c-str">'dpi'</span>):
+        device.dpi = (<span class="c-num">1800</span>, <span class="c-num">1800</span>)
+
+<span class="c-com"># per-key, the same shape as OpenRazer's fx.advanced</span>
+keyboard = manager.by_name(<span class="c-str">'BlackWidow'</span>)[<span class="c-num">0</span>]
+matrix = keyboard.fx.advanced
+<span class="c-kw">for</span> row <span class="c-kw">in</span> range(matrix.rows):
+    <span class="c-kw">for</span> column <span class="c-kw">in</span> range(matrix.columns):
+        matrix[row, column] = (<span class="c-num">255</span>, <span class="c-num">0</span>, <span class="c-num">128</span>)
+matrix.draw()</code></pre>
+      <p class="caption" style="margin-top:4px">The API follows OpenRazer's <code>openrazer.client</code>, so
+        a Linux script usually needs only its import changed. Without the daemon,
+        <code>DeviceManager(direct=True)</code> opens the devices in the same process.</p>
+    </div>
   </div>
 </section>
 
 <section id="help">
   <div class="wrap">
-    <h2><span class="num">05</span>Troubleshooting</h2>
-    <p class="sub">Start here — it lists every Razer HID collection Windows can see and marks the
-      control interface.</p>
-<pre><code><span class="c-cmd">openrazer-win</span> doctor</code></pre>
-    <div class="scroll">
+    <p class="eyebrow">Help</p>
+    <h2>When something doesn't work.</h2>
+    <p class="sub">Start with <code>openrazer-win doctor</code>: it lists every Razer device Windows
+      can see, marks the one the daemon talks to, and says why the others are not used.</p>
+    <div class="table">
       <table>
-        <thead><tr><th style="width:44%">Symptom</th><th>Cause</th></tr></thead>
+        <thead><tr><th>What you see</th><th>What it means</th></tr></thead>
         <tbody>
           <tr><td><code>no Razer control interface</code></td>
-              <td>Synapse is running, or another program holds the device. Close it.</td></tr>
+              <td>Synapse or another program has the device open. Close it and rescan.</td></tr>
+          <tr><td><code>response does not match request</code></td>
+              <td>Another program is talking to the device at the same time, most often OpenRGB with
+                its own Razer support. Leave the device to one of them.</td></tr>
           <tr><td>Device shown as <code>NOT IN DATABASE</code></td>
-              <td>Newer than the bundled data.
-                  <a href="https://github.com/Ar4ikov/openrazer-win/issues">Open an issue</a>
-                  with the product id.</td></tr>
+              <td>It is newer than the bundled data, or OpenRazer doesn't know it.
+                <a href="https://github.com/Ar4ikov/openrazer-win/issues/new/choose">Open an issue</a>
+                with the doctor output.</td></tr>
           <tr><td><code>device replied not supported</code></td>
-              <td>The firmware refused that command; the device genuinely lacks the feature.</td></tr>
-          <tr><td>Effects reset after sleep</td>
-              <td>Windows cuts USB power. The daemon replays stored state on reconnect.</td></tr>
-          <tr><td>A Bluetooth device is on, but not listed</td>
-              <td>Install the extra: <code>pip install "openrazer-win[ble]"</code>.
-                  <code>doctor</code> ends with a Bluetooth section saying whether support is
-                  present and what the radio can hear.</td></tr>
-          <tr><td>Nothing listed at all</td>
-              <td>Only Razer devices (vendor <code>1532</code>) are handled.</td></tr>
+              <td>The firmware refused that command: this model doesn't have the setting.</td></tr>
+          <tr><td>Connected, but nothing is listed</td>
+              <td>It may be on a charge-only cable, or be a Bluetooth-only model; doctor says which.
+                For Bluetooth with pip, install <code>"openrazer-win[ble]"</code>.</td></tr>
+          <tr><td>A DeathAdder 3.5G is listed as unreachable</td>
+              <td>It takes its settings through a USB request Windows lets no program send. Studio can
+                install the libusb-win32 filter driver for it, which asks for administrator rights once.</td></tr>
+          <tr><td>The daemon didn't start</td>
+              <td>If Studio started it, <code>%LOCALAPPDATA%\openrazer-win\daemon-start.log</code>
+                says why; otherwise see <code>daemon.log</code> in the same folder.
+                <code>openrazer-win daemon status</code> shows whether it runs.</td></tr>
+          <tr><td>A Chroma game lights nothing</td>
+              <td>Turn on <em>Games with Razer Chroma</em> under Integrations. Games behind anti-cheat, and
+                games that check the SDK's signature, can't be reached.</td></tr>
         </tbody>
       </table>
     </div>
-
-    <h3>Not ported</h3>
-    <ul class="plain">
-      <li><strong>Macro recording and playback</strong> — upstream implements this on Linux input events.</li>
-      <li><strong>Reading state back from a Kraken headset</strong> — the kernel collects it from
-        unsolicited HID input reports; the daemon serves those values from its persistence file
-        instead. Setting effects works.</li>
-    </ul>
+    <div class="limits">
+      <div class="limit"><h3>Side keys that type numbers</h3>
+        <p>A Naga's 12 side keys reach Windows as a keyboard's number keys. Windows doesn't tell the
+          program that could stop them which device they came from, so they can't be remapped.</p></div>
+      <div class="limit"><h3>Bindings for one mouse only</h3>
+        <p>A remapped side button applies to every mouse: the hook that can replace a click isn't told
+          which mouse made it.</p></div>
+      <div class="limit"><h3>Dials that scroll</h3>
+        <p>The BlackWidow V4 Pro's dial turns arrive as ordinary scrolling, so rotating it can't be bound
+          to something else.</p></div>
+    </div>
   </div>
 </section>
 
-<footer>
+<section class="alt" id="community">
   <div class="wrap">
-    <p>
-      All protocol knowledge here is <a href="https://github.com/openrazer/openrazer">OpenRazer</a>'s
-      work — years of reverse engineering by Terri Cain, Tim Theede and many contributors. This
-      project adds a Windows transport and a translation layer; it adds no new protocol research.
-    </p>
-    <p>
-      Licensed GPL-2.0-or-later, the same as upstream, because the device database and the
-      transpiled recipes are derived from OpenRazer's GPL sources.
-    </p>
-    <p>
-      Not affiliated with or endorsed by Razer Inc. Razer, Chroma and Synapse are trademarks of
-      Razer Inc.
-    </p>
+    <div class="join">
+      <div>
+        <p class="eyebrow">Community</p>
+        <h2>Built with the people who own the devices.</h2>
+        <p>Most fixes here began with an owner's <code>doctor</code> output or capture, and ended when
+          they tried the result. Ask a question, share an idea, or tell us what works.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/Ar4ikov/openrazer-win/discussions"><svg aria-hidden="true"><use href="#i-chat"/></svg>Open Discussions</a>
+          <a class="btn" href="https://github.com/Ar4ikov/openrazer-win/blob/main/CONTRIBUTING.md">How to contribute</a>
+        </div>
+      </div>
+      <ul>
+        <li><a href="https://github.com/Ar4ikov/openrazer-win/discussions/62"><svg aria-hidden="true"><use href="#i-vote"/></svg><span>Vote: List or Cards<small>Which layout Studio keeps</small></span></a></li>
+        <li><a href="https://github.com/Ar4ikov/openrazer-win/issues/new/choose"><svg aria-hidden="true"><use href="#i-bug"/></svg><span>Report a device or a bug<small>With the output of <code>openrazer-win doctor</code></small></span></a></li>
+        <li><a href="https://github.com/Ar4ikov/openrazer-win/blob/main/CHANGELOG.md"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Changelog<small>What changed in each release</small></span></a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap cols3">
+    <div>
+      <p>The device protocols come from <a href="https://github.com/openrazer/openrazer">OpenRazer</a>,
+        years of reverse engineering by its maintainers and contributors. This project adds the
+        Windows transport, Studio, and protocols for a few devices OpenRazer doesn't cover.</p>
+      <p>GPL-2.0-or-later, as OpenRazer is. Not affiliated with or endorsed by Razer Inc.; Razer,
+        Chroma and Synapse are trademarks of Razer Inc.</p>
+      <p id="generated"></p>
+    </div>
+    <div>
+      <h4>Project</h4>
+      <ul>
+        <li><a href="https://github.com/Ar4ikov/openrazer-win">Source code</a></li>
+        <li><a href="https://github.com/Ar4ikov/openrazer-win/releases">Releases</a></li>
+        <li><a href="https://pypi.org/project/openrazer-win/">PyPI</a></li>
+        <li><a href="https://github.com/Ar4ikov/openrazer-win/blob/main/CODE_OF_CONDUCT.md">Code of conduct</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Read more</h4>
+      <ul>
+        <li><a href="https://github.com/Ar4ikov/openrazer-win#readme">README</a> ·
+          <a href="https://github.com/Ar4ikov/openrazer-win/blob/main/README.ru.md">по-русски</a> ·
+          <a href="https://github.com/Ar4ikov/openrazer-win/blob/main/README.zh-CN.md">中文</a></li>
+        <li><a href="https://github.com/Ar4ikov/openrazer-win/blob/main/SECURITY.md">Security</a></li>
+        <li><a href="https://github.com/openrazer/openrazer">OpenRazer for Linux</a></li>
+      </ul>
+    </div>
   </div>
 </footer>
 
 <script>
 (function () {
   'use strict';
+  var REPO = 'https://github.com/Ar4ikov/openrazer-win';
 
-  // ---- tabs ----
-  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
-  tabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
+  // ---- tabs (gallery and developers) ----
+  Array.prototype.forEach.call(document.querySelectorAll('[role="tablist"]'), function (list) {
+    var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+    function pick(tab, focus) {
       tabs.forEach(function (other) {
-        var selected = other === tab;
-        other.setAttribute('aria-selected', String(selected));
-        document.getElementById(other.dataset.panel).hidden = !selected;
+        var on = other === tab;
+        other.setAttribute('aria-selected', String(on));
+        other.tabIndex = on ? 0 : -1;
+        document.getElementById(other.getAttribute('aria-controls')).hidden = !on;
+      });
+      if (focus) { tab.focus(); }
+    }
+    tabs.forEach(function (tab, index) {
+      tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+      tab.addEventListener('click', function () { pick(tab); });
+      tab.addEventListener('keydown', function (event) {
+        var step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+        if (step) { pick(tabs[(index + step + tabs.length) % tabs.length], true); event.preventDefault(); }
       });
     });
   });
 
-  // ---- device browser ----
-  var TYPE_LABEL = {
-    keyboard: 'Keyboard', mouse: 'Mouse', mousemat: 'Mousepad', keypad: 'Keypad',
-    headset: 'Headset', accessory: 'Accessory', core: 'eGPU'
+  // ---- the latest release, for the pill above the headline ----
+  fetch('https://api.github.com/repos/Ar4ikov/openrazer-win/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    .then(function (release) {
+      if (!release || !release.tag_name) { return; }
+      document.getElementById('release-tag').textContent = release.tag_name;
+      var when = new Date(release.published_at);
+      var date = isNaN(when) ? '' : ' · ' + when.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' });
+      document.getElementById('release-text').textContent = 'Latest release' + date + ': what is new';
+      document.getElementById('release-pill').href = release.html_url;
+      var setup = (release.assets || []).filter(function (a) { return a.name === 'openrazer-studio-setup.exe'; })[0];
+      if (setup) {
+        var mb = Math.round(setup.size / 1048576);
+        document.getElementById('download').lastChild.textContent = 'Download Studio ' + release.tag_name.replace(/^v/, '');
+        document.getElementById('download-size').textContent = mb + ' MB, installs per user';
+      }
+    })
+    .catch(function () { /* the pill keeps its built-in text */ });
+
+  // ---- devices ----
+  var TYPES = [
+    ['', 'All'], ['keyboard', 'Keyboards'], ['mouse', 'Mice'], ['headset', 'Headsets'],
+    ['mousemat', 'Mousepads'], ['keypad', 'Keypads'], ['accessory', 'Accessories'], ['core', 'eGPU']
+  ];
+  var TYPE_ONE = { keyboard: 'Keyboard', mouse: 'Mouse', headset: 'Headset', mousemat: 'Mousepad',
+    keypad: 'Keypad', accessory: 'Accessory', core: 'eGPU enclosure' };
+  var ICON = { keyboard: 'i-keyboard', mouse: 'i-mouse', headset: 'i-headset', mousemat: 'i-mousemat',
+    keypad: 'i-keypad', accessory: 'i-accessory', core: 'i-core' };
+  var ZONE = { backlight: 'Backlight', logo: 'Logo', scroll: 'Scroll wheel', left: 'Left ear',
+    right: 'Right ear', charging: 'Charging', fast_charging: 'Fast charging', fully_charged: 'Fully charged' };
+  var EFFECT = { static: 'Static', spectrum: 'Spectrum', wave: 'Wave', wheel: 'Wheel', reactive: 'Reactive',
+    ripple: 'Ripple', breath_single: 'Breathing', breath_dual: 'Breathing, 2 colours',
+    breath_triple: 'Breathing, 3 colours', breath_random: 'Breathing, random', starlight_single: 'Starlight',
+    starlight_dual: 'Starlight, 2 colours', starlight_random: 'Starlight, random', blinking: 'Blinking',
+    on: 'On', none: 'Off' };
+  var FEATURE = {
+    stages: ['DPI stages', 'The stages its DPI button steps through'],
+    dpi_steps: ['Fixed DPI steps', 'Its DPI is picked from the steps it has'],
+    onboard: ['Onboard memory', 'Button bindings kept in the device'],
+    scroll: ['Scroll modes', 'Free spin, acceleration, Smart-Reel'],
+    wheel: ['Wheel tuning', 'Strength of acceleration and Smart-Reel, mode-button modes'],
+    sensor: ['Sensor tuning', 'Rotation, lift-off and landing distances'],
+    game_mode: ['Game mode', 'Turns off the Windows key'],
+    idle: ['Sleep timer', 'How long before it sleeps'],
+    layout: ['Knows its layout', 'Reports its physical layout'],
+    keyswitch: ['Keyswitch mode', 'Typing or gaming debounce'],
+    sidetone: ['Sidetone', 'Hear your own voice'],
+    equalizer: ['Equalizer', 'Presets and bands, kept in the headset'],
+    ear_colours: ['Colour per ear', 'Each ear its own colour or effect'],
+    layers: ['Studio layers', 'Per-key effects drawn by the daemon']
   };
-  var devices = [];
-  var activeType = '';
-  var rowsEl = document.getElementById('device-rows');
-  var countEl = document.getElementById('device-count');
-  var searchEl = document.getElementById('device-search');
+  var NOTE = {
+    bluetooth: 'Bluetooth LE. The release builds include it; with pip, install "openrazer-win[ble]".',
+    filter_driver: 'Needs the libusb-win32 filter driver, which Studio installs (administrator rights, once).',
+    set_only: 'Settings can be sent but not read back from it.'
+  };
+  var STATUS = { works: 'Works', partly: 'Partly', pending: 'Waiting', no: 'Not on Windows' };
 
-  function escapeHtml(text) {
-    return String(text).replace(/[&<>"]/g, function (ch) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch];
+  var all = [];
+  var effects = [];
+  var state = { q: '', type: '', f: {} };
+  var rowsEl = document.getElementById('rows');
+  var countEl = document.getElementById('count');
+  var typesEl = document.getElementById('types');
+  var qEl = document.getElementById('q');
+
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function short(name) { return name.replace(/^Razer /, ''); }
+  function num(n) { return n.toLocaleString('en').replace(/,/g, ' '); }
 
-  function render() {
-    var needle = searchEl.value.trim().toLowerCase();
-    var shown = devices.filter(function (device) {
-      if (activeType && device.t !== activeType) { return false; }
-      if (!needle) { return true; }
-      return device.n.toLowerCase().indexOf(needle) !== -1 ||
-             device.p.indexOf(needle.replace(/^0x/, '')) !== -1;
-    });
-
-    if (!shown.length) {
-      rowsEl.innerHTML = '<tr><td colspan="6" style="color:var(--text-dim)">' +
-        'No device matches that search.</td></tr>';
-      countEl.textContent = '0 of ' + devices.length + ' devices';
-      return;
+  function lightLabel(d) {
+    var l = d.l;
+    if (!l) { return '<span class="light none"><span>No lights</span></span>'; }
+    var text;
+    if (l.k === 'keys') { text = 'Per-key · ' + l.m[0] + '×' + l.m[1]; }
+    else if (l.k === 'leds') { text = (l.m[0] * l.m[1]) + ' LEDs'; }
+    else if (l.k === 'onoff') { text = 'On / off'; }
+    else if (l.k === 'brightness') { text = 'Brightness only'; }
+    else {
+      var zones = Object.keys(l.z).map(function (z) { return ZONE[z] || z; });
+      text = zones.length > 2 ? zones.length + ' zones' : zones.join(', ');
     }
-
-    rowsEl.innerHTML = shown.map(function (device) {
-      return '<tr>' +
-        '<td>' + escapeHtml(device.n) + '</td>' +
-        '<td>' + (TYPE_LABEL[device.t] || device.t) + '</td>' +
-        '<td class="num-cell">' + device.p + '</td>' +
-        '<td class="num-cell">' + (device.m ? device.m[0] + '&times;' + device.m[1]
-                                            : '<span class="dash">&mdash;</span>') + '</td>' +
-        '<td class="num-cell">' + (device.d ? device.d.toLocaleString()
-                                            : '<span class="dash">&mdash;</span>') + '</td>' +
-        '<td>' + (device.b ? '<span class="tick">&#10003;</span>'
-                           : '<span class="dash">&mdash;</span>') + '</td>' +
-        '</tr>';
-    }).join('');
-    countEl.textContent = shown.length === devices.length
-      ? devices.length + ' devices'
-      : shown.length + ' of ' + devices.length + ' devices';
+    var n = l.k === 'keys' || l.k === 'leds' ? 8 : l.k === 'onoff' || l.k === 'brightness' ? 1
+      : Math.min(8, Object.keys(l.z).length);
+    var dots = '<span class="dots" aria-hidden="true">' + new Array(n + 1).join('<i></i>') + '</span>';
+    return '<span class="light ' + l.k + '">' + dots + '<span>' + esc(text) + '</span></span>';
   }
 
-  searchEl.addEventListener('input', render);
-  Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (chip) {
-    chip.addEventListener('click', function () {
-      activeType = chip.dataset.type;
-      Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (other) {
-        other.setAttribute('aria-pressed', String(other === chip));
+  function statusPill(d) {
+    if (d.s) { return '<span class="st ' + d.s + '">' + STATUS[d.s] + '</span>'; }
+    if (d.o === 'pr') { return '<span class="st" title="From an open OpenRazer pull request">OpenRazer PR</span>'; }
+    if (d.o === 'local') { return '<span class="st" title="A protocol of this project\'s own">This port</span>'; }
+    return '<span class="st">OpenRazer</span>';
+  }
+
+  function refLinks(refs) {
+    return refs.map(function (n) {
+      return '<a href="' + REPO + '/issues/' + n + '">#' + n + '</a>';
+    }).join(', ');
+  }
+
+  function detail(d) {
+    var out = '<div class="detail">';
+    // lighting
+    out += '<div><h4>Lighting</h4>';
+    if (!d.l) {
+      out += '<p>Nothing to light.</p>';
+    } else {
+      Object.keys(d.l.z).forEach(function (zone) {
+        var raw = d.l.z[zone].map(function (i) { return effects[i]; });
+        var names = raw.filter(function (e) { return e !== 'custom' && e !== 'none'; });
+        var fallback = raw.indexOf('custom') !== -1 ? 'Colours sent from the PC'
+          : d.l.br ? 'Brightness only' : 'Off only';
+        out += '<div class="zone"><b>' + esc(ZONE[zone] || zone) + '</b><div class="tags">' +
+          (names.length ? names.map(function (e) { return '<span>' + esc(EFFECT[e] || e) + '</span>'; }).join('')
+                        : '<span>' + fallback + '</span>') + '</div></div>';
       });
+      var extra = [];
+      if (d.l.br && d.l.k !== 'brightness') { extra.push('brightness'); }
+      if ((d.f || []).indexOf('layers') !== -1) { extra.push('effects drawn LED by LED by the daemon, Studio’s layers among them'); }
+      if (extra.length) { out += '<p>Also: ' + esc(extra.join('; ')) + '.</p>'; }
+    }
+    out += '</div>';
+    // settings
+    out += '<div><h4>Settings</h4><ul>';
+    var any = false;
+    if (d.d) { out += '<li><b>DPI</b> up to ' + num(d.d) + '</li>'; any = true; }
+    if (d.r) { out += '<li><b>Polling</b> up to ' + num(d.r) + ' Hz</li>'; any = true; }
+    if (d.b) { out += '<li><b>Battery</b> level and charging</li>'; any = true; }
+    if (d.k) {
+      out += '<li><b>Macro keys</b> ' + esc(d.k.map(function (k) { return k === 'DIAL' ? 'the dial' : k; }).join(', ')) + '</li>';
+      any = true;
+    }
+    (d.f || []).forEach(function (f) {
+      if (f === 'layers' || !FEATURE[f]) { return; }
+      out += '<li><b>' + esc(FEATURE[f][0]) + '</b> ' + esc(FEATURE[f][1].charAt(0).toLowerCase() + FEATURE[f][1].slice(1)) + '</li>';
+      any = true;
+    });
+    if (!any) { out += '<li>Lighting only.</li>'; }
+    out += '</ul></div>';
+    // where from, and reports
+    out += '<div><h4>On Windows</h4>';
+    if (d.s) {
+      out += '<p><span class="st ' + d.s + '">' + STATUS[d.s] + '</span> ' +
+        (d.s === 'pending' ? 'a fix shipped; waiting for its owner: ' : 'reported in ') + refLinks(d.i) + '</p>';
+      if (d.sn) { out += '<p>' + esc(d.sn) + '</p>'; }
+    } else {
+      out += '<p>No owner has reported on it yet. ' +
+        '<a href="' + REPO + '/issues/new/choose">Tell us</a> if you have one.</p>';
+    }
+    (d.x || []).forEach(function (x) { out += '<p class="note-row">' + esc(NOTE[x] || x) + '</p>'; });
+    out += '<h4>Protocol</h4><p>';
+    if (d.o === 'pr') {
+      out += 'From the open OpenRazer pull request <a href="https://github.com/openrazer/openrazer/pull/' +
+        d.u + '">#' + d.u + '</a>, applied as a patch.';
+    } else if (d.o === 'local') {
+      out += 'Not in OpenRazer: ported by this project from other open-source work or a capture.';
+    } else {
+      out += 'Transpiled from OpenRazer’s Linux driver.';
+    }
+    out += ' Product id <code>1532:' + d.p + '</code>.</p></div>';
+    return out + '</div>';
+  }
+
+  function summary(d) {
+    var facts = [];
+    if (d.d) { facts.push(num(d.d) + ' DPI'); }
+    if (d.r) { facts.push(num(d.r) + ' Hz'); }
+    if (d.b) { facts.push('battery'); }
+    return '<summary>' +
+      '<span class="name c-name"><span class="kind"><svg aria-hidden="true"><use href="#' + (ICON[d.t] || 'i-accessory') + '"/></svg></span>' +
+        '<span style="min-width:0"><b>' + esc(short(d.n)) + '</b><small>' + (TYPE_ONE[d.t] || d.t) + ' · ' + d.p + '</small></span></span>' +
+      '<span class="cell c-light">' + lightLabel(d) + '</span>' +
+      '<span class="cell num c-dpi">' + (d.d ? num(d.d) : '<span class="none">—</span>') + '</span>' +
+      '<span class="cell num c-rate">' + (d.r ? num(d.r) + '<span class="unit">Hz</span>' : '<span class="none">—</span>') + '</span>' +
+      '<span class="cell c-bat">' + (d.b ? '<span style="color:var(--accent)">Yes</span>' : '<span class="none">—</span>') + '</span>' +
+      '<span class="cell c-facts">' + esc(facts.join(' · ')) + '</span>' +
+      '<span class="cell c-status">' + statusPill(d) + '</span>' +
+      '<svg class="chev c-chev" aria-hidden="true"><use href="#i-chev"/></svg>' +
+      '</summary>';
+  }
+
+  function matches(d) {
+    if (state.type && d.t !== state.type) { return false; }
+    var f = state.f;
+    if (f.reported && d.s !== 'works' && d.s !== 'partly') { return false; }
+    if (f.perkey && !(d.l && d.l.k === 'keys')) { return false; }
+    if (f.battery && !d.b) { return false; }
+    if (f.dpi && !d.d) { return false; }
+    if (f.sound && !(d.f && (d.f.indexOf('sidetone') !== -1 || d.f.indexOf('equalizer') !== -1))) { return false; }
+    if (!state.q) { return true; }
+    var q = state.q.toLowerCase().replace(/^0x/, '').replace(/^1532:/, '');
+    return d.n.toLowerCase().indexOf(q) !== -1 || d.p.indexOf(q) === 0;
+  }
+
+  function render(open) {
+    var shown = all.filter(matches);
+    if (!shown.length) {
+      rowsEl.innerHTML = '<div class="empty"><b>No device matches.</b>Try fewer words, or ' +
+        '<a href="' + REPO + '/issues/new/choose">tell us about yours</a> with the output of ' +
+        '<code>openrazer-win doctor</code>.</div>';
+    } else {
+      rowsEl.innerHTML = shown.map(function (d) {
+        return '<details class="dev" id="device-' + d.p + '"' + (open === d.p ? ' open' : '') + '>' +
+          summary(d) + detail(d) + '</details>';
+      }).join('');
+    }
+    countEl.textContent = shown.length === all.length ? all.length + ' devices'
+      : shown.length + ' of ' + all.length + ' devices';
+  }
+
+  function chips() {
+    typesEl.innerHTML = TYPES.map(function (t) {
+      var n = t[0] ? all.filter(function (d) { return d.t === t[0]; }).length : all.length;
+      if (!n) { return ''; }
+      return '<button class="chip" data-type="' + t[0] + '" aria-pressed="' + (state.type === t[0]) + '">' +
+        t[1] + ' <small>' + n + '</small></button>';
+    }).join('');
+  }
+
+  typesEl.addEventListener('click', function (event) {
+    var chip = event.target.closest('.chip');
+    if (!chip) { return; }
+    state.type = chip.getAttribute('data-type');
+    Array.prototype.forEach.call(typesEl.children, function (c) {
+      c.setAttribute('aria-pressed', String(c === chip));
+    });
+    render();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.chip.toggle'), function (chip) {
+    chip.addEventListener('click', function () {
+      var key = chip.getAttribute('data-f');
+      state.f[key] = !state.f[key];
+      chip.setAttribute('aria-pressed', String(state.f[key]));
       render();
     });
   });
+  var timer;
+  qEl.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { state.q = qEl.value.trim(); render(); }, 80);
+  });
+
+  // #device-0099 opens that device, whatever the filters were.
+  function openFromHash() {
+    var pid = (location.hash.match(/^#device-([0-9a-f]{4})$/i) || [])[1];
+    if (!pid) { return; }
+    pid = pid.toLowerCase();
+    if (!document.getElementById('device-' + pid)) {
+      state.q = ''; qEl.value = ''; state.type = ''; state.f = {};
+      Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) {
+        c.setAttribute('aria-pressed', String(c.getAttribute('data-type') === ''));
+      });
+    }
+    render(pid);
+    var el = document.getElementById('device-' + pid);
+    if (el) {
+      document.getElementById('devices').scrollIntoView();
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function setText(id, value) { var el = document.getElementById(id); if (el) { el.textContent = value; } }
 
   fetch('devices.json')
-    .then(function (response) { return response.json(); })
+    .then(function (r) { return r.json(); })
     .then(function (payload) {
-      devices = payload.devices;
-      searchEl.placeholder = 'Search ' + devices.length +
-        ' devices — try “BlackWidow”, “Viper”, “0203”…';
+      // Keyboards and mice first: most people look for one of those.
+      var order = TYPES.map(function (t) { return t[0]; });
+      all = payload.devices.slice().sort(function (a, b) {
+        var ta = order.indexOf(a.t), tb = order.indexOf(b.t);
+        if (ta === -1) { ta = order.length; }
+        if (tb === -1) { tb = order.length; }
+        return ta - tb || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0);
+      });
+      effects = payload.effects;
+      var reported = all.filter(function (d) { return d.s === 'works' || d.s === 'partly'; }).length;
+      var upstream = all.filter(function (d) { return d.o === 'upstream'; }).length;
+      var usb = all.filter(function (d) { return !(d.x && d.x.indexOf('bluetooth') !== -1); }).length;
+      setText('hero-count', all.length);
+      setText('s-count', all.length);
+      setText('s-upstream', upstream);
+      setText('s-reported', reported);
+      setText('usb-count', usb);
+      if (payload.recipes) { setText('d-recipes', payload.recipes + ' recipes'); }
+      setText('source', 'Built from ' + payload.generated_from);
+      setText('generated', 'Device data: ' + payload.generated_from + '.');
+      chips();
       render();
+      openFromHash();
+      window.addEventListener('hashchange', openFromHash);
     })
     .catch(function () {
-      rowsEl.innerHTML = '<tr><td colspan="6" style="color:var(--text-dim)">' +
-        'Could not load the device list. See ' +
-        '<a href="https://github.com/Ar4ikov/openrazer-win">the repository</a>.</td></tr>';
+      rowsEl.innerHTML = '<div class="empty"><b>The device list did not load.</b>' +
+        '<code>openrazer-win supported</code> lists the same devices.</div>';
     });
 })();
 </script>
