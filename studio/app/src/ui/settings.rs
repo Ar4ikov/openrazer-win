@@ -27,6 +27,7 @@ pub enum Section {
     Notifications,
     Daemon,
     Maintenance,
+    Experimental,
     About,
 }
 
@@ -43,19 +44,21 @@ impl SettingsUi {
             "notifications" => Section::Notifications,
             "daemon" => Section::Daemon,
             "maintenance" => Section::Maintenance,
+            "experimental" => Section::Experimental,
             "about" => Section::About,
             _ => Section::General,
         };
     }
 }
 
-fn sections() -> [(Section, &'static str, &'static str); 6] {
+fn sections() -> [(Section, &'static str, &'static str); 7] {
     [
         (Section::General, icon::SETTINGS, t("General")),
         (Section::Startup, icon::POWER, t("Startup and tray")),
         (Section::Notifications, icon::BELL, t("Notifications")),
         (Section::Daemon, icon::TOOLS, t("Daemon")),
         (Section::Maintenance, icon::WRENCH, t("Maintenance")),
+        (Section::Experimental, icon::BULB, t("Experimental")),
         (Section::About, icon::INFO, t("About")),
     ]
 }
@@ -128,6 +131,7 @@ fn section(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
         Section::Notifications => (t("Notifications").into(), t("When and how Studio tells you a battery is low.")),
         Section::Daemon => (t("Daemon").into(), t("The background service that owns the devices. Studio is only a window onto it, so your lighting carries on with Studio closed.")),
         Section::Maintenance => (t("Maintenance").into(), t("A report for an issue, repairing Studio and removing it.")),
+        Section::Experimental => (t("Experimental").into(), t("Features still being tried out. They are off until you turn them on, and may change or go.")),
         Section::About => (format!("OpenRazer Studio {VERSION}"), t("Razer device control without Synapse: a user-space port of OpenRazer to Windows. No account, no cloud, nothing sent anywhere.")),
     };
     scroll(ui, "settings", |ui| {
@@ -143,6 +147,7 @@ fn section(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
                 Section::Notifications => notifications(app, ui),
                 Section::Daemon => daemon(app, ui, snap),
                 Section::Maintenance => maintenance(app, ui, snap),
+                Section::Experimental => experimental(app, ui),
                 Section::About => about(app, ui),
             }
         });
@@ -470,6 +475,23 @@ fn run_setup(app: &mut App, installed: &install::Installed, action: &str) {
     match std::process::Command::new(installed.setup()).arg(action).spawn() {
         Ok(_) => {}
         Err(error) => app.toast(tf("Could not start {}: {}", &[&installed.setup().display(), &error]), true),
+    }
+}
+
+fn experimental(app: &mut App, ui: &mut egui::Ui) {
+    let mut on = app.settings.osd;
+    let (standing, state) = if on { (Standing::On, t("On")) } else { (Standing::Off, t("Off")) };
+    let (flipped, ()) = widgets::switched_group(ui, t("DPI and profile on screen"), standing, state, Some(&mut on), |g| {
+        g.intro(t("When a mouse's DPI button changes the DPI, a small hint at the bottom of the screen shows the new value for a moment; switching its onboard profile shows the profile's number."));
+        g.note(t("The mouse has to report the change by itself, and not every model does. The profile hint can be up to two seconds late."));
+        g.warning(t("Tried on the emulator only so far. Tell us in issue #60 whether it works with your mouse."));
+        g.actions(|ui| {
+            widgets::link_button(ui, t("Issue #60"), &format!("{REPOSITORY}/issues/60"));
+        });
+    });
+    if flipped {
+        app.settings.osd = on;
+        app.save_settings();
     }
 }
 

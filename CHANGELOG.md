@@ -25,15 +25,14 @@ uses [semantic versioning](https://semver.org/).
   while Studio asks. A profile switch comes from Studio's existing check of the
   active profile, so its hint can be up to two seconds late. A report that
   only repeats the DPI the mouse already had, as when a wireless mouse wakes,
-  shows nothing. It is off by default and has no switch in Settings yet: to
-  try it, close Studio, set `"osd": true` in
-  `%LOCALAPPDATA%\openrazer-win\studio\settings.json` and start Studio again.
+  shows nothing. It is off by default: turn it on under *Settings › Experimental*.
   Tested on the emulator only, not on a real mouse (issue #60).
 
 ### Changed
 
 - **Settings are split into sections**, picked in a menu down the left:
-  General, Startup and tray, Notifications, Daemon, Maintenance, About.
+  General, Startup and tray, Notifications, Daemon, Maintenance, Experimental,
+  About.
   Repairing Studio is under Maintenance, with resetting its settings and
   uninstalling it in a red "Danger zone" at the end.
 

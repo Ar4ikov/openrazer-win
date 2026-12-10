@@ -163,14 +163,39 @@ fn fraction(dpi: i64, max: i64) -> f32 {
     ((dpi / MIN_DPI).ln() / (max / MIN_DPI).ln()).clamp(0.0, 1.0) as f32
 }
 
+/// For checking the design, with `OPENRAZER_STUDIO_CAPTURE` set:
+/// `OPENRAZER_STUDIO_OSD=1600` (`1600x800`, or `profile:2`) shows that hint for
+/// the first device, whatever the setting. eframe takes no screenshot of a
+/// second window, so the same hint is also drawn at the bottom of the main one,
+/// where the capture sees it.
+fn pretend(snap: &Snapshot) -> Option<Hint> {
+    std::env::var_os("OPENRAZER_STUDIO_CAPTURE")?;
+    let spec = std::env::var("OPENRAZER_STUDIO_OSD").ok()?;
+    let serial = snap.devices.first()?.serial.clone();
+    let kind = match spec.strip_prefix("profile:") {
+        Some(profile) => Kind::Profile(profile.parse().ok()?),
+        None => {
+            let (x, y) = spec.split_once('x').unwrap_or((&spec, &spec));
+            Kind::Dpi(x.parse().ok()?, y.parse().ok()?)
+        }
+    };
+    Some(Hint { serial, kind })
+}
+
 /// Called every frame: shows the hint that is due, if hints are on.
 pub fn show(ctx: &egui::Context, settings: &Settings, snap: &Snapshot) {
     let shared = shared();
+    let pretended = pretend(snap);
     let hint = {
         let mut state = lock(shared);
-        if state.enabled != settings.osd {
-            state.enabled = settings.osd;
+        let enabled = settings.osd || pretended.is_some();
+        if state.enabled != enabled {
+            state.enabled = enabled;
             shared.wake.notify_all();
+        }
+        if let Some(hint) = pretended {
+            // Kept up for as long as the capture takes.
+            state.showing = Some((hint, Instant::now() + SHOWN));
         }
         if !state.enabled {
             state.next = None;
@@ -195,8 +220,63 @@ pub fn show(ctx: &egui::Context, settings: &Settings, snap: &Snapshot) {
     window(ctx, &hint, snap);
 }
 
+/// What a hint says, for `serial`'s name and its highest DPI.
+struct Face {
+    name: String,
+    max_dpi: i64,
+}
+
+fn face(hint: &Hint, snap: &Snapshot) -> Face {
+    let device = snap.devices.iter().find(|d| d.serial == hint.serial);
+    let name = device.map(|d| title(d, snap)).unwrap_or_default();
+    let max_dpi = snap.details.get(&hint.serial).and_then(|d| d.caps.as_ref()).and_then(|caps| caps["max_dpi"].as_i64()).unwrap_or(16000);
+    Face { name, max_dpi }
+}
+
+/// Room for the name (16), the figure (28) and the bar (4), with the gaps and margins.
+const SIZE: egui::Vec2 = egui::Vec2::new(260.0, 84.0);
+
+fn frame() -> Frame {
+    Frame::new().fill(SURFACE).stroke(Stroke::new(1.0_f32, BORDER)).inner_margin(Margin::symmetric(18, 12))
+}
+
+/// The inside of a hint: the device's name, then the DPI with a bar, or the profile.
+fn body(ui: &mut egui::Ui, hint: &Hint, face: &Face) {
+    ui.spacing_mut().item_spacing.y = 4.0;
+    let width = ui.available_width();
+    ui.label(widgets::galley_fit(ui, &face.name, theme::bold(12.0), TEXT_DIM, width));
+    match hint.kind {
+        Kind::Dpi(x, y) => {
+            // A row of its own height: with_layout would take all that is left
+            // and push the bar out of the window.
+            ui.allocate_ui_with_layout(vec2(width, 28.0), Layout::left_to_right(Align::Max), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let figure = if x == y { x.to_string() } else { format!("{x} × {y}") };
+                ui.label(RichText::new(figure).font(theme::heavy(22.0)).color(TEXT));
+                ui.label(RichText::new(t("DPI")).size(12.5).color(TEXT_DIM));
+            });
+            let (rect, _) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
+            ui.painter().rect_filled(rect, CornerRadius::same(2), BORDER);
+            let fill = Rect::from_min_size(rect.min, vec2(rect.width() * fraction(x.max(y), face.max_dpi), rect.height()));
+            ui.painter().rect_filled(fill, CornerRadius::same(2), ACCENT);
+        }
+        Kind::Profile(profile) => {
+            ui.label(RichText::new(tf("Profile {}", &[&profile])).font(theme::heavy(22.0)).color(TEXT));
+        }
+    }
+}
+
 fn window(ctx: &egui::Context, hint: &Hint, snap: &Snapshot) {
-    let size = vec2(260.0, 78.0);
+    let face = face(hint, snap);
+    if pretend(snap).is_some() {
+        // The capture's copy, where the screenshot hook can see it.
+        egui::Area::new(egui::Id::new("osd-hint-copy")).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -24.0)).show(ctx, |ui| {
+            frame().corner_radius(CornerRadius::same(theme::RADIUS)).show(ui, |ui| {
+                ui.set_width(SIZE.x - 36.0);
+                body(ui, hint, &face);
+            });
+        });
+    }
     // A caption of its own: corners are rounded on the window found by it.
     let caption = t("DPI and profile hint");
     let mut builder = egui::ViewportBuilder::default()
@@ -207,38 +287,13 @@ fn window(ctx: &egui::Context, hint: &Hint, snap: &Snapshot) {
         .with_taskbar(false)
         .with_active(false)
         .with_mouse_passthrough(true)
-        .with_inner_size(size);
-    if let Some(at) = shell::above_taskbar(size, ctx.pixels_per_point()) {
+        .with_inner_size(SIZE);
+    if let Some(at) = shell::above_taskbar(SIZE, ctx.pixels_per_point()) {
         builder = builder.with_position(at);
     }
-    let device = snap.devices.iter().find(|d| d.serial == hint.serial);
-    let name = device.map(|d| title(d, snap)).unwrap_or_default();
-    let max_dpi = snap.details.get(&hint.serial).and_then(|d| d.caps.as_ref()).and_then(|caps| caps["max_dpi"].as_i64()).unwrap_or(16000);
     ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("osd-hint"), builder, |ctx, _| {
         shell::round_corners(caption);
-        let frame = Frame::new().fill(SURFACE).stroke(Stroke::new(1.0_f32, BORDER)).inner_margin(Margin::symmetric(18, 12));
-        egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            let width = ui.available_width();
-            ui.label(widgets::galley_fit(ui, &name, theme::bold(12.0), TEXT_DIM, width));
-            match hint.kind {
-                Kind::Dpi(x, y) => {
-                    ui.with_layout(Layout::left_to_right(Align::Max), |ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        let figure = if x == y { x.to_string() } else { format!("{x} × {y}") };
-                        ui.label(RichText::new(figure).font(theme::heavy(22.0)).color(TEXT));
-                        ui.label(RichText::new(t("DPI")).size(12.5).color(TEXT_DIM));
-                    });
-                    let (rect, _) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
-                    ui.painter().rect_filled(rect, CornerRadius::same(2), BORDER);
-                    let fill = Rect::from_min_size(rect.min, vec2(rect.width() * fraction(x.max(y), max_dpi), rect.height()));
-                    ui.painter().rect_filled(fill, CornerRadius::same(2), ACCENT);
-                }
-                Kind::Profile(profile) => {
-                    ui.label(RichText::new(tf("Profile {}", &[&profile])).font(theme::heavy(22.0)).color(TEXT));
-                }
-            }
-        });
+        egui::CentralPanel::default().frame(frame()).show(ctx, |ui| body(ui, hint, &face));
     });
 }
 

@@ -95,6 +95,8 @@ class OsdWatch:
         self._wall = wall
         self.idle = idle
         self._lock = threading.RLock()
+        # One opening at a time: the RPC threads and the hot-plug poll all sync.
+        self._opening = threading.Lock()
         self._events: deque = deque(maxlen=RING)
         self._seq = 0
         self._asked: Optional[float] = None
@@ -171,8 +173,10 @@ class OsdWatch:
                     if serial not in mice:
                         del table[serial]
             todo = [d for s, d in mice.items() if s not in self._watches]
-        for device in todo:
-            self._open(device)
+        if todo:
+            with self._opening:
+                for device in todo:
+                    self._open(device)
 
     def forget(self, device) -> None:
         """Let go of `device`'s readers, to be opened again on the next call:
@@ -203,17 +207,23 @@ class OsdWatch:
             except (HidError, OSError):
                 collections = []
         with self._lock:
-            failed = self._failed.setdefault(serial, set())
+            if serial in self._watches:      # another request got there first
+                return
+            failed = set(self._failed.get(serial, ()))
+        refused = set()
         for info in collections:
             if not is_dpi_collection(info) or info.path in failed:
                 continue
             try:
                 watch.readers.append(self.backend.open_input(info))
             except (HidError, OSError, AttributeError) as error:
-                failed.add(info.path)
+                refused.add(info.path)
                 logger.debug('cannot read %s for DPI changes: %s', info.describe(), error)
         with self._lock:
-            if serial in self._watches:      # another request got there first
+            self._failed.setdefault(serial, set()).update(refused)
+            # stop() may have run while the readers opened: nobody wants them now.
+            wanted = self._asked is not None and self._clock() - self._asked <= self.idle
+            if serial in self._watches or not wanted:
                 for reader in watch.readers:
                     reader.close()
                 return

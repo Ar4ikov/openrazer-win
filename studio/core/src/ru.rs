@@ -905,4 +905,11 @@ pub const RU: &[(&str, &str)] = &[
     // -- on-screen hints ---------------------------------------------------------------
     ("DPI and profile hint", "Подсказка о DPI и профиле"),
     ("Profile {}", "Профиль {}"),
+    ("Experimental", "Эксперименты"),
+    ("Features still being tried out. They are off until you turn them on, and may change or go.", "Функции, которые ещё пробуются. Они выключены, пока вы их не включите, и могут измениться или исчезнуть."),
+    ("DPI and profile on screen", "DPI и профиль на экране"),
+    ("When a mouse's DPI button changes the DPI, a small hint at the bottom of the screen shows the new value for a moment; switching its onboard profile shows the profile's number.", "Когда кнопка DPI на мыши меняет чувствительность, внизу экрана ненадолго появляется подсказка с новым значением; при смене встроенного профиля — номер профиля."),
+    ("The mouse has to report the change by itself, and not every model does. The profile hint can be up to two seconds late.", "Мышь должна сама сообщать об изменении, а так делает не каждая модель. Подсказка о профиле может запаздывать до двух секунд."),
+    ("Tried on the emulator only so far. Tell us in issue #60 whether it works with your mouse.", "Пока проверено только на эмуляторе. Напишите в issue #60, работает ли это с вашей мышью."),
+    ("Issue #60", "Issue #60"),
 ];
