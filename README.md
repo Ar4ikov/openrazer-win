@@ -279,17 +279,34 @@ Razer owners to look for it, in English, Russian or Simplified Chinese.
   Studio closed and comes back after a restart; profiles carry it too.
 - **Macros** — a library of macros, built step by step (press, hold, let go, wait), recorded in the
   window, or as text to type or a program to open, then put on any macro key of any keyboard.
-- **Integrations** — what works today, with its switches: **games with Razer Chroma**, the
-  **Windows accent colour** on every device, **OpenRGB**, *Music*, and the local API; and what is
-  planned, to vote on.
+- **Integrations** — a catalogue of what works today: **games with Razer Chroma**, the
+  **Windows accent colour** on every device, **OpenRGB**, *Music*, and the local API. Each one opens
+  a page of its own with its switch, its settings, and what it can and cannot do; what is planned is
+  listed under it, to vote on.
 - **Batteries** — the tray icon's tooltip and menu list every device's battery under a name of your
   choice, with the last level of a device that is off. A small window, a Windows notification or both
   warn when one runs low, and each device's page says when it was last charged, and to what.
 - **Updates** — what changed in each version, in English, Russian or Simplified Chinese, and a new one downloaded and
   installed when you say so. Studio looks about once a day and never interrupts; a new version is a
   small mark in the navigation. It can be skipped, and the checks turned off.
-- **Settings** — language, starting with Windows, the tray, the low-battery warning, update checks, the daemon, a report to
-  attach when asking for help, and **Repair** and **Uninstall**.
+- **Settings** — in sections: language and updates, starting with Windows and the tray, the
+  low-battery warning, the daemon, and *Maintenance* with a report to attach when asking for help,
+  **Repair** and **Uninstall**.
+
+**Two layouts, and a vote.** Studio can draw its pages as a *List* (headings over thin lines) or as
+*Cards* (a box for each group, its buttons along the bottom). Switch at the top of *Settings*, try
+both, and [vote for the one to keep](https://github.com/Ar4ikov/openrazer-win/discussions/62).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/studio-layout-list.png" alt="Settings in the list layout"></td>
+<td width="50%"><img src="docs/images/studio-layout-cards.png" alt="Settings in the cards layout"></td>
+</tr>
+<tr>
+<td align="center">List</td>
+<td align="center">Cards</td>
+</tr>
+</table>
 
 Each device is drawn from **its own product photo**: Studio traces the photo into a line drawing,
 fits the key layout onto the keycaps in it, and finds the logo and wheel where the photo shows them
