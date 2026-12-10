@@ -36,6 +36,12 @@ uses [semantic versioning](https://semver.org/).
   Repairing Studio is under Maintenance, with resetting its settings and
   uninstalling it in a red "Danger zone" at the end.
 
+- **The device tabs and the Macros page read like Settings**, in either
+  layout: settings in groups with their buttons along the bottom, rows
+  between thin lines instead of boxes inside boxes, a switch next to its
+  name rather than across a wide page, and help that no longer wraps into a
+  tall strip beside its control in a narrow column.
+
 - **Integrations are a catalogue.** Each integration has a tile (or a row, in
   the list layout) saying how it stands, and opens a page of its own with its
   switch at the top, its settings, and how it works and what it cannot do

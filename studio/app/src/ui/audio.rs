@@ -187,7 +187,9 @@ fn equalizer(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value) {
         });
         if edit.audio.preset == "custom" || per_preset {
             if per_preset {
-                g.note(t("Each preset keeps a curve of its own. Moving a band changes the chosen preset, in the headset."));
+                g.ui.add_enabled_ui(enabled, |ui| {
+                    widgets::note(ui, icon::INFO, theme::TEXT_FAINT, t("Each preset keeps a curve of its own. Moving a band changes the chosen preset, in the headset."));
+                });
             }
             {
                 // Just after another preset is chosen the curve here is still

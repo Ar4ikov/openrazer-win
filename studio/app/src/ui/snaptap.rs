@@ -66,7 +66,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
             if colour == theme::WARN {
                 g.warning(&text);
             } else {
-                g.note(&text);
+                widgets::note(g.ui, icon::INFO, colour, &text);
             }
         }
         g.custom(|ui| pair_rows(app, ui, status));

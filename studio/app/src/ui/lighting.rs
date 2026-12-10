@@ -310,7 +310,7 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
 
         // -- how it runs: always the same three rows, greyed where they do not apply --
         widgets::group(ui, t("Adjustments"), |g| {
-            g.field(t("Brightness"), "", |ui| {
+            g.field(t("Brightness"), "", |ui| from_left(ui, |ui| {
                 if caps["zones"][&zone]["brightness"] == true {
                     let mut value = current.brightness.unwrap_or(75.0) as f64;
                     if widgets::slider_field(ui, ("brightness", &serial, &zone), &mut value, 0.0..=100.0, 1.0, 0, "%", 72.0) {
@@ -324,10 +324,10 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
                 } else {
                     ui.label(widgets::faint(t("Not adjustable on this part")));
                 }
-            });
+            }));
             let speed_label = if effect == "reactive" { t("Afterglow") } else { t("Speed") };
             let wave_speed = effect == "wave" && !running_here && caps["zones"][&zone]["wave_speed"] == true;
-            g.field(speed_label, "", |ui| match speeds(&effect).filter(|_| !running_here) {
+            g.field(speed_label, "", |ui| from_left(ui, |ui| match speeds(&effect).filter(|_| !running_here) {
                 Some(options) => {
                     let mut speed = current.speed.min(options.len() as i64);
                     if widgets::segmented(ui, &options, &mut speed) {
@@ -348,8 +348,8 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
                 None => {
                     ui.label(widgets::faint(t("Not used by this effect")));
                 }
-            });
-            g.field(t("Direction"), "", |ui| {
+            }));
+            g.field(t("Direction"), "", |ui| from_left(ui, |ui| {
                 if matches!(effect.as_str(), "wave" | "wheel") && !running_here {
                     let options = vec![(1i64, format!("← {}", t("Left"))), (2i64, format!("{} →", t("Right")))];
                     if widgets::segmented(ui, &options, &mut current.direction) {
@@ -358,7 +358,7 @@ fn quick(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value, snap: 
                 } else {
                     ui.label(widgets::faint(t("Not used by this effect")));
                 }
-            });
+            }));
             if zones.len() > 1 {
                 // On a Naga, Off on its side buttons left the logo and the wheel lit (issue #43).
                 g.field(t("Every part"), t("The same effect and colours on every part of this device that offers it."), |ui| {
@@ -1101,6 +1101,13 @@ fn layer_panel(app: &mut App, ui: &mut egui::Ui, serial: &str) -> bool {
         app.settings.remember_colour(colour);
     }
     changed
+}
+
+/// A control laid out from the left of its slot, whatever the row does: the
+/// Adjustments rows hold a slider (which fills its slot) for one effect and a
+/// few words or a switch for another, and they should not jump sides.
+fn from_left<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), add).inner
 }
 
 #[cfg(test)]

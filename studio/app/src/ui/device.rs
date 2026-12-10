@@ -409,7 +409,14 @@ fn header(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
 // -- performance ----------------------------------------------------------------------
 
 fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
-    let Some(caps) = snap.details.get(&device.serial).and_then(|d| d.caps.clone()) else { return };
+    let Some(caps) = snap.details.get(&device.serial).and_then(|d| d.caps.clone()) else {
+        // Snap Tap needs only the daemon's word on it, not the capabilities
+        // still being read: it stays on the tab meanwhile, as it always did.
+        if super::snaptap::shown_on(device) {
+            widgets::reading_column(ui, |ui| super::snaptap::panel(app, ui, device, snap));
+        }
+        return;
+    };
     let serial = device.serial.clone();
     let max_dpi = caps["max_dpi"].as_i64().unwrap_or(16000).max(800);
     let mut send: Vec<Command> = Vec::new();

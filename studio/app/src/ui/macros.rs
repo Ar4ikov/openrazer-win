@@ -444,10 +444,14 @@ fn keys_editor(g: &mut Group, draft: &mut Draft) {
     let recording = draft.recording.is_some();
     g.field(t("Record"), t("Type the macro in this window; pauses are kept."), |ui| {
         if recording {
-            if ui.add(Button::danger(t("Stop recording")).icon(icon::STOP).min_width(160.0)).clicked() {
-                draft.recording = None;
-            }
-            ui.label(RichText::new(t("Recording…")).color(theme::DANGER));
+            // The words, then the button: a wide row lays this out from the
+            // right, a narrow one from the left, and both end on the button.
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.label(RichText::new(t("Recording…")).color(theme::DANGER));
+                if ui.add(Button::danger(t("Stop recording")).icon(icon::STOP).min_width(160.0)).clicked() {
+                    draft.recording = None;
+                }
+            });
         } else if ui.add(Button::secondary(t("Record")).icon(icon::RECORD).min_width(160.0)).clicked() {
             draft.steps.clear();
             draft.recording = Some((Instant::now(), Instant::now(), ui.input(|i| i.modifiers)));
