@@ -8,12 +8,23 @@ rather than how to download: the version's section of ``CHANGELOG.md`` and of
 paragraphs for someone reading the release on GitHub. A version missing from
 ``CHANGELOG.md`` fails the release; one missing from the Russian changelog
 only means Studio shows the English to everyone.
+
+Last comes a thanks to the people whose issues the release answers. GitHub's
+own list of pull requests, added below it, names whoever merged the work, which
+is nearly always the owner; the issue's author is who asked for it or found the
+bug. With ``GITHUB_REPOSITORY`` and ``GITHUB_TOKEN`` set (as in the release
+workflow), the authors are read from the GitHub API; without them, or if the
+API does not answer, the release goes out without the thanks.
 """
 from __future__ import annotations
 
+import json
+import os
 import pathlib
 import re
 import sys
+import urllib.request
+from typing import Callable, Optional
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -62,6 +73,53 @@ def body(version: str, english: str, russian: str = '') -> str:
     return text + '---\n\n' + DOWNLOAD
 
 
+def issues(notes: str) -> list:
+    """Issue numbers linked from ``notes``, first mention first."""
+    seen = []
+    for number in re.findall(r'/issues/(\d+)\)', notes):
+        if int(number) not in seen:
+            seen.append(int(number))
+    return seen
+
+
+def thanks(repository: str, numbers: list, author_of: Callable[[int], Optional[str]]) -> str:
+    """A thanks to the authors of ``numbers``, leaving out the owner and bots.
+
+    ``author_of`` gives an issue's author, or None when it cannot tell."""
+    owner = repository.split('/')[0].lower()
+    by_author = {}
+    for number in numbers:
+        author = author_of(number)
+        if not author or author.lower() == owner or author.endswith('[bot]'):
+            continue
+        by_author.setdefault(author, []).append(number)
+    if not by_author:
+        return ''
+    lines = ['## Thanks', '',
+             'To the people whose issues this release answers:', '']
+    for author, mine in by_author.items():
+        links = ', '.join(f'[#{n}](https://github.com/{repository}/issues/{n})' for n in mine)
+        lines.append(f'- @{author} ({links})')
+    return '\n'.join(lines) + '\n'
+
+
+def github_author(repository: str, token: str) -> Callable[[int], Optional[str]]:
+    """Look an issue's author up on the GitHub API, read-only."""
+    def author_of(number: int) -> Optional[str]:
+        request = urllib.request.Request(
+            f'https://api.github.com/repos/{repository}/issues/{number}',
+            headers={'Accept': 'application/vnd.github+json',
+                     'Authorization': f'Bearer {token}',
+                     'User-Agent': 'openrazer-win-release-notes'})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return json.load(response)['user']['login']
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print(f'issue #{number}: no author ({error})', file=sys.stderr)
+            return None
+    return author_of
+
+
 def main(argv: list) -> int:
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
@@ -74,6 +132,13 @@ def main(argv: list) -> int:
     except ValueError as error:
         print(error, file=sys.stderr)
         return 1
+    repository = os.environ.get('GITHUB_REPOSITORY', '')
+    token = os.environ.get('GITHUB_TOKEN', '')
+    if repository and token:
+        english = section((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'), version) or ''
+        credit = thanks(repository, issues(english), github_author(repository, token))
+        if credit:
+            text += '\n' + credit
     sys.stdout.buffer.write(text.encode('utf-8'))
     return 0
 

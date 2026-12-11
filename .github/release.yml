@@ -1,0 +1,8 @@
+# GitHub's generated list of pull requests in a release. The owner's own pull
+# requests are left out: they carry work someone else asked for, and the
+# release notes thank that person instead (tools/release_notes.py). Pull
+# requests from contributors stay in the list.
+changelog:
+  exclude:
+    authors:
+      - Ar4ikov

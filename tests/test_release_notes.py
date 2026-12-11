@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 
-from release_notes import body, section  # noqa: E402
+from release_notes import body, issues, section, thanks  # noqa: E402
 
 CHANGELOG = """\
 # Changelog
@@ -60,3 +60,28 @@ def test_the_changelogs_cover_the_version_being_released():
         assert section(english.read(), __version__), 'CHANGELOG.md'
     with open(os.path.join(root, 'CHANGELOG.ru.md'), encoding='utf-8') as russian:
         assert section(russian.read(), __version__), 'CHANGELOG.ru.md'
+
+
+NOTES = """\
+- A fix ([#60](https://github.com/o/r/issues/60)), and again ([#60](https://github.com/o/r/issues/60)).
+- A vote ([#62](https://github.com/o/r/discussions/62)).
+- Another ([#42](https://github.com/o/r/issues/42)), ([#59](https://github.com/o/r/issues/59)).
+"""
+
+
+def test_the_issues_a_release_answers_are_read_from_its_links():
+    # Discussions are not issues; a repeated link counts once.
+    assert issues(NOTES) == [60, 42, 59]
+
+
+def test_the_thanks_go_to_whoever_opened_the_issue_not_the_owner():
+    authors = {60: 'Someone', 42: 'Other', 59: 'Someone', 7: 'O', 8: 'dependabot[bot]'}
+    text = thanks('O/r', [60, 42, 59, 7, 8], authors.get)
+    assert text.startswith('## Thanks')
+    assert '- @Someone ([#60](https://github.com/O/r/issues/60), [#59](https://github.com/O/r/issues/59))' in text
+    assert '- @Other ([#42](https://github.com/O/r/issues/42))' in text
+    assert '@O ' not in text and 'dependabot' not in text
+
+
+def test_no_thanks_when_nobody_else_opened_an_issue():
+    assert thanks('O/r', [1, 2], lambda n: None if n == 1 else 'o') == ''

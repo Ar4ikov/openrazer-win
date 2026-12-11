@@ -206,6 +206,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # Read-only: the notes thank whoever opened the issues the release answers.
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -231,6 +233,7 @@ jobs:
         # publish a release with nothing to say.
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/release_notes.py "$TAG" > release-body.md
 
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
