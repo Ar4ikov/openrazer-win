@@ -10,7 +10,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/downloads/)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-green)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/openrazer-win)](https://pypi.org/project/openrazer-win/)
-[![Devices: 295](https://img.shields.io/badge/devices-295-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
+[![Devices: 297](https://img.shields.io/badge/devices-297-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
 
 [Documentation](https://ar4ikov.github.io/openrazer-win/) ·
 [Supported devices](https://ar4ikov.github.io/openrazer-win/#devices) ·
@@ -310,7 +310,7 @@ both, and [vote for the one to keep](https://github.com/Ar4ikov/openrazer-win/di
 
 Each device is drawn from **its own product photo**: Studio traces the photo into a line drawing,
 fits the key layout onto the keycaps in it, and finds the logo and wheel where the photo shows them
-lit — so every one of the 283 devices gets a drawing of itself, not a generic shape, and the lights
+lit — so every one of the 297 devices gets a drawing of itself, not a generic shape, and the lights
 glow where they really are. Without a photo (offline, say) it draws one.
 
 <p align="center"><img src="docs/images/studio-home.png" alt="Studio's home page: each device drawn in its own light, with quick settings" width="820"></p>
@@ -478,8 +478,8 @@ against every known product id, and emits a small program per (attribute, device
  {"op": "send"}]
 ```
 
-637 distinct recipes cover all 286 USB devices. `openrazer_win/devices/recipes.py` interprets them at
-runtime. Tracking a new upstream release means re-running the transpiler, not rewriting Python.
+639 distinct recipes cover 288 USB devices from upstream and its open pull requests.
+`openrazer_win/devices/recipes.py` interprets them at runtime. Tracking a new upstream release means re-running the transpiler, not rewriting Python.
 
 **The device database** comes from the same place: `tools/extract_device_db.py` imports upstream's
 `openrazer_daemon.hardware` package with the Linux-only dependencies stubbed out, and dumps every
@@ -492,7 +492,7 @@ to have a backlight it does not have.
 | Category | Devices |
 |---|---:|
 | Mice | 123 |
-| Keyboards & laptops | 120 |
+| Keyboards & laptops | 122 |
 | Accessories (docks, stands, ARGB controllers) | 18 |
 | Headsets (Kraken protocol) | 8 |
 | Headsets (Bluetooth LE) | 1 |
@@ -503,7 +503,7 @@ to have a backlight it does not have.
 | Mousepads | 8 |
 | Keypads | 7 |
 | eGPU enclosures | 2 |
-| **Total** | **295** |
+| **Total** | **297** |
 
 The **DeathAdder 3.5G** and its Black edition need a driver first. They take their settings
 through a USB request that Windows' own driver will not send, so `openrazer-win driver install`
@@ -512,7 +512,7 @@ a UAC prompt. It downloads libusb-win32 1.4.0.2 from its GitHub release, checks 
 a pinned hash, and filters these two mice only; the mouse keeps working as a mouse.
 `openrazer-win driver remove` takes it off again.
 
-175 have addressable matrices; 99 report battery level. The full searchable list is
+177 devices have addressable matrices and 101 report battery level. The full searchable list is
 [on the documentation site](https://ar4ikov.github.io/openrazer-win/#devices), or run
 `openrazer-win supported`.
 
@@ -734,7 +734,7 @@ pip install -e ".[dev]"
 
 pytest                              # no hardware needed
 ruff check .
-python tools/simulate_devices.py    # every capability of all 294 USB devices
+python tools/simulate_devices.py    # every capability of all 296 USB devices
 ```
 
 OpenRazer Studio and its installer are a Rust workspace in `studio/` — `core` (the daemon's

@@ -137,6 +137,25 @@ def test_a_board_without_a_macro_column_is_drawn_a_column_earlier(pid, persisten
     assert lit == {(0, 0), (3, 5), (3, 14)}
 
 
+@pytest.mark.parametrize('pid', [0x02C9, 0x02CC])
+def test_low_profile_moves_the_sdk_rows_below_the_top_controls(pid, persistence):
+    board, _ = make_device(pid, persistence)
+    try:
+        look = keyboard_grid(0)
+        look[0][1] = look[0][4] = look[1][3] = look[2][3] = look[3][2] = GREEN
+        look[4][3] = look[4][16] = look[5][7] = look[5][19] = look[5][20] = GREEN
+        look[1][0] = look[4][0] = GREEN  # M1 and M4 above the function keys
+        look[5][0] = look[0][20] = GREEN  # no M5 or standard logo
+        look[3][1] = look[4][14] = look[5][16] = GREEN  # Caps, right Shift and down
+        kind, rows, columns, colours = ChromaBridge.output(board, 'keyboard', look)
+        assert (kind, rows, columns) == ('frame', 7, 22)
+        lit = {divmod(i, columns) for i, colour in enumerate(colours) if colour == GREEN}
+        assert lit == {(0, 2), (0, 5), (1, 1), (1, 3), (2, 2), (3, 2), (4, 0), (4, 2),
+                       (5, 2), (5, 13), (5, 16), (6, 6), (6, 15), (6, 18), (6, 20)}
+    finally:
+        board.close()
+
+
 def test_an_unchanged_frame_is_not_sent_again(keyboard, persistence):
     frames = []
     keyboard.set_key_row = lambda payload: frames.append(payload)

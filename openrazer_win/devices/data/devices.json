@@ -10806,6 +10806,114 @@
    "transport": "hid"
   },
   {
+   "class_name": "RazerBlackWidowV4LowProfileHyperSpeedWireless",
+   "name": "Razer BlackWidow V4 Low Profile HyperSpeed (Wireless)",
+   "vid": 5426,
+   "pid": 713,
+   "type": "keyboard",
+   "has_matrix": true,
+   "matrix_dims": [
+    7,
+    22
+   ],
+   "dedicated_macro_keys": false,
+   "driver_mode": true,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": [
+    125,
+    250,
+    500,
+    1000
+   ],
+   "dpi_max": null,
+   "image": "https://dl.razerzone.com/src2/15142/15142-1-en-v1.png",
+   "methods": [
+    "get_battery",
+    "get_brightness",
+    "get_device_type_keyboard",
+    "get_game_mode",
+    "get_poll_rate",
+    "get_supported_poll_rates",
+    "is_charging",
+    "set_breath_dual_effect",
+    "set_breath_random_effect",
+    "set_breath_single_effect",
+    "set_brightness",
+    "set_custom_effect",
+    "set_game_mode",
+    "set_key_row",
+    "set_none_effect",
+    "set_poll_rate",
+    "set_reactive_effect",
+    "set_ripple_effect",
+    "set_ripple_effect_random_colour",
+    "set_spectrum_effect",
+    "set_starlight_dual_effect",
+    "set_starlight_random_effect",
+    "set_starlight_single_effect",
+    "set_static_effect",
+    "set_wave_effect"
+   ],
+   "transport": "hid"
+  },
+  {
+   "class_name": "RazerBlackWidowV4LowProfileHyperSpeedWired",
+   "name": "Razer BlackWidow V4 Low Profile HyperSpeed (Wired)",
+   "vid": 5426,
+   "pid": 716,
+   "type": "keyboard",
+   "has_matrix": true,
+   "matrix_dims": [
+    7,
+    22
+   ],
+   "dedicated_macro_keys": false,
+   "driver_mode": true,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": [
+    125,
+    250,
+    500,
+    1000
+   ],
+   "dpi_max": null,
+   "image": "https://dl.razerzone.com/src2/15142/15142-1-en-v1.png",
+   "methods": [
+    "get_battery",
+    "get_brightness",
+    "get_device_type_keyboard",
+    "get_game_mode",
+    "get_poll_rate",
+    "get_supported_poll_rates",
+    "is_charging",
+    "set_breath_dual_effect",
+    "set_breath_random_effect",
+    "set_breath_single_effect",
+    "set_brightness",
+    "set_custom_effect",
+    "set_game_mode",
+    "set_key_row",
+    "set_none_effect",
+    "set_poll_rate",
+    "set_reactive_effect",
+    "set_ripple_effect",
+    "set_ripple_effect_random_colour",
+    "set_spectrum_effect",
+    "set_starlight_dual_effect",
+    "set_starlight_random_effect",
+    "set_starlight_single_effect",
+    "set_static_effect",
+    "set_wave_effect"
+   ],
+   "transport": "hid"
+  },
+  {
    "class_name": "RazerJoro",
    "name": "Razer Joro",
    "vid": 5426,

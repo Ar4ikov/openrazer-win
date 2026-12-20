@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Razer BlackWidow V4 Low-profile HyperSpeed** (full size, issue #69).
+  Use the 2.4 GHz receiver or a USB data cable to control lighting, brightness,
+  game mode and polling rate (125–1000 Hz), and check battery and charging status.
+  The keyboard keeps control of its Fn keys and volume roller.
+
 ## [1.8.0] - 2026-12-10
 
 ### Added

@@ -10,7 +10,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/downloads/)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-green)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/openrazer-win)](https://pypi.org/project/openrazer-win/)
-[![Devices: 295](https://img.shields.io/badge/devices-295-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
+[![Devices: 297](https://img.shields.io/badge/devices-297-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
 
 [Документация](https://ar4ikov.github.io/openrazer-win/) ·
 [Поддерживаемые устройства](https://ar4ikov.github.io/openrazer-win/#devices) ·
@@ -314,7 +314,7 @@ DeviceManager(direct=True)
 
 Каждое устройство нарисовано **по его собственной фотографии**: Studio обводит фото в контурный
 рисунок, подгоняет раскладку клавиш под колпачки на нём и находит логотип и колесо там, где на фото
-они светятся. Так у каждого из 283 устройств свой рисунок, без типовых заготовок, и подсветка
+они светятся. Так у каждого из 297 устройств свой рисунок, без типовых заготовок, и подсветка
 горит там, где она есть на самом деле. Без фото (например, когда нет сети) Studio всё равно рисует устройство.
 
 <p align="center"><img src="docs/images/studio-home.png" alt="Главная страница Studio: каждое устройство нарисовано в своём свете, рядом быстрые настройки" width="820"></p>
@@ -488,7 +488,7 @@ USB-интерфейс. Windows показывает каждый интерфе
  {"op": "send"}]
 ```
 
-637 разных рецептов покрывают все 286 USB-устройств. `openrazer_win/devices/recipes.py` исполняет их во
+639 разных рецептов охватывают 288 USB-устройств из апстрима и открытых пул-реквестов. `openrazer_win/devices/recipes.py` исполняет их во
 время работы. Чтобы перейти на новый выпуск апстрима, достаточно заново запустить транспилятор,
 переписывать код на Python не нужно.
 
@@ -503,7 +503,7 @@ USB-интерфейс. Windows показывает каждый интерфе
 | Категория | Устройств |
 |---|---:|
 | Мыши | 123 |
-| Клавиатуры и ноутбуки | 120 |
+| Клавиатуры и ноутбуки | 122 |
 | Аксессуары (док-станции, подставки, ARGB-контроллеры) | 18 |
 | Гарнитуры (протокол Kraken) | 8 |
 | Гарнитуры (Bluetooth LE) | 1 |
@@ -514,7 +514,7 @@ USB-интерфейс. Windows показывает каждый интерфе
 | Коврики | 8 |
 | Кейпады | 7 |
 | Корпуса для eGPU | 2 |
-| **Всего** | **295** |
+| **Всего** | **297** |
 
 **DeathAdder 3.5G** и его версии Black сначала нужен драйвер. Настройки они получают USB-запросом,
 который стандартный драйвер Windows не отправляет. `openrazer-win driver install` (или кнопка
@@ -523,7 +523,7 @@ libusb-win32. Он скачивает libusb-win32 1.4.0.2 с GitHub, сверя
 записанным хешем и встаёт только на эти две мыши; мышь продолжает работать как мышь.
 `openrazer-win driver remove` снимает его.
 
-У 175 есть адресуемая матрица, 99 сообщают заряд батареи. Полный список с поиском есть
+У 177 устройств есть адресуемая матрица, 101 устройство сообщает заряд батареи. Полный список с поиском есть
 [на сайте документации](https://ar4ikov.github.io/openrazer-win/#devices), или выполните
 `openrazer-win supported`.
 
@@ -752,7 +752,7 @@ pip install -e ".[dev]"
 
 pytest                              # железо не нужно
 ruff check .
-python tools/simulate_devices.py    # все возможности всех 294 USB-устройств
+python tools/simulate_devices.py    # все возможности всех 296 USB-устройств
 ```
 
 OpenRazer Studio и её установщик — рабочее пространство Rust в `studio/`: `core` (протокол демона,

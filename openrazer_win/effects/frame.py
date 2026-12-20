@@ -6,7 +6,7 @@ import os
 from functools import lru_cache
 from typing import Iterable, Optional, Tuple
 
-from ..devices.layouts import board_keys, key_cell, key_column_shift
+from ..devices.layouts import board_keys, has_custom_layout, key_cell
 
 KEYMAP_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -44,7 +44,7 @@ def keymap_for(device_type: str, name: str = '', pid: Optional[int] = None) -> d
         return keymaps.get('orbweaver', {})
     if 'naga hex v2' in lowered:
         return keymaps.get('naga_hex_v2', {})
-    if key_column_shift(pid):
+    if has_custom_layout(pid):
         return _keymap_on(pid)
     return keymaps.get('default', {})
 

@@ -279,6 +279,7 @@ pub fn shape_label(label: &str) -> String {
         "Play" => t("Play/Pause").into(),
         "Next" => t("Next track").into(),
         "Mute" => t("Mute").into(),
+        "Bat" => t("Battery").into(),
         "left" => t("Left side").into(),
         "right" => t("Right side").into(),
         "" => t("Space").into(),
