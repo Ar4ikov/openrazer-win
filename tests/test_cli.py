@@ -351,6 +351,28 @@ def test_a_blackwidow_v4_pro_has_its_keys_a_column_on():
     assert keymap_for('keyboard', 'Razer BlackWidow V4 X', 0x0293) is standard
 
 
+@pytest.mark.parametrize('pid', [0x02C9, 0x02CC])
+def test_full_size_low_profile_has_a_seventh_row(pid):
+    keys = keymap_for('keyboard', pid=pid)
+    # Observed on the 02C9 receiver. These rows do not share one column offset.
+    expected = {
+        'ESC': (1, 1), 'F2': (1, 3), '2': (2, 2), 'W': (3, 2), 'E': (3, 3),
+        'A': (4, 2), 'Z': (5, 2), 'SPACE': (6, 6), 'UPARROW': (5, 16),
+        'NP7': (3, 18), 'NP0': (6, 18), 'TAB': (3, 0), 'CAPSLK': (4, 0),
+        'LEFTCTRL': (6, 0), 'RIGHTCTRL': (6, 13), 'RIGHTALT': (6, 10),
+        'LEFTSHIFT': (5, 0), 'RIGHTSHIFT': (5, 13), 'H': (4, 7),
+        'BACKSPACE': (2, 14), 'RETURN': (4, 14), 'F11': (1, 13),
+        'LEFTARROW': (6, 14), 'DOWNARROW': (6, 15), 'INS': (2, 15),
+    }
+    assert {key: keys[key] for key in expected} == expected
+    assert (keys['NUMLK'], keys['NPDASH']) == ((2, 18), (2, 21))
+    assert (keys['M1'], keys['M4']) == ((0, 2), (0, 5))
+    assert keys['BACKSLASH'] == (3, 13)
+    assert keys['MEDIA_PLAY'] == (0, 16)
+    assert not {'M5', 'M6', 'LOGO', 'VOL_UP', 'VOL_DOWN', 'MUTE'} & keys.keys()
+    assert all(0 <= row <= 6 and 0 <= col < 22 for row, col in keys.values())
+
+
 def test_a_blackwidow_v3_pro_has_its_keys_a_column_earlier():
     # Issue #36: turning G off in Studio turned H off.
     standard = keymap_for('keyboard', 'Razer BlackWidow Chroma')

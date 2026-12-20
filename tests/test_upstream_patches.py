@@ -8,8 +8,13 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import replace
 
 import pytest
+
+from openrazer_win.core.manager import DeviceManager
+from openrazer_win.hid.fake import FakeHidBackend, FakeRazerDevice
+from openrazer_win.keys.service import load_key_data
 
 from .conftest import last_report, make_device
 
@@ -104,6 +109,103 @@ def test_the_pro_type_ultra_is_driven_on_its_third_interface(pid, transaction_id
                                               0x01, 0xFF, 0xFF, 0xFF]
     finally:
         device.close()
+
+
+# -- full-size BlackWidow V4 Low-profile HyperSpeed (issue #69) ----------------
+
+@pytest.fixture(params=[(0x02C9, 2, 4900, 0x9F), (0x02CC, 3, 600, 0x1F)],
+                ids=['receiver', 'cable'])
+def low_profile(request, persistence, recipes):
+    """Interface, delay and command IDs from openrazer/openrazer#2700."""
+    pid, index, wait, tx = request.param
+    assert recipes.transport_params('kbd', pid) == {'index': index, 'wait_us': wait}
+    device, fake = make_device(pid, persistence)
+    try:
+        _ = device.serial
+        fake.state.sent.clear()
+        yield device, fake, tx
+    finally:
+        device.close()
+
+
+def test_low_profile_lighting(low_profile):
+    device, fake, tx = low_profile
+    caps = device.capabilities()
+    assert caps['type'] == 'keyboard'
+    assert caps['matrix_dimensions'] == [7, 22]
+    assert caps['custom_frame'] and caps['zones']['backlight']['brightness']
+    assert load_key_data()['tables_by_pid'][f'{device.pid:04x}'] == 'chroma_keys_9'
+    device.enter_driver_mode()
+    device.set_static(10, 20, 30)
+    device.set_wave(1)
+    device.set_brightness(40)
+    assert device.get_brightness() == 40
+    assert [(r.command_class, r.command_id, r.transaction_id, r.payload)
+            for r in fake.sent_reports] == [
+        (0x00, 0x04, tx, bytes([0, 0])),  # leave Fn and the roller to the firmware
+        (0x0F, 0x02, tx, bytes([1, 5, 1, 0, 0, 1, 10, 20, 30])),
+        (0x0F, 0x02, tx, bytes([1, 5, 4, 1, 0x28, 0])),
+        (0x0F, 0x04, tx, bytes([1, 5, 102])),
+        (0x0F, 0x84, tx, bytes([1, 5, 0])),
+    ]
+
+
+def test_low_profile_frame_includes_bottom_row_and_numpad(low_profile):
+    device, fake, tx = low_profile
+    rows = [(row, 0, bytes([row, 1, 2]) * 21 + bytes([3, 4, row])) for row in range(7)]
+    device.set_custom_frame(rows)
+    assert len(fake.sent_reports) == 8
+    for report, (row, _, colours) in zip(fake.sent_reports, rows):
+        assert (report.command_class, report.command_id, report.transaction_id) == (0x0F, 3, tx)
+        assert report.data_size == 0x47
+        assert report.payload == bytes([0, 0, row, 0, 21]) + colours
+    show = fake.sent_reports[-1]
+    assert (show.command_class, show.command_id, show.transaction_id) == (0x0F, 2, tx)
+    assert show.payload == bytes([0, 0, 8]) + bytes(9)
+
+
+def test_low_profile_power_polling_and_game_mode(low_profile):
+    device, fake, tx = low_profile
+    caps = device.capabilities()
+    assert caps['battery'] and caps['poll_rate'] and caps['game_mode']
+    assert caps['supported_poll_rates'] == [125, 250, 500, 1000]
+    fake.state.battery, fake.state.charging = 0.8, True
+    assert device.get_battery_level() == 80
+    assert device.is_charging()
+    for cmd in (0x80, 0x84):
+        report = last_report(fake, 0x07, cmd)
+        assert (report.transaction_id, report.payload) == (tx, bytes(2))
+    for rate, code in [(125, 0x40), (250, 0x20), (500, 0x10), (1000, 0x08)]:
+        device.set_poll_rate(rate)
+        assert device.get_poll_rate() == rate
+        write = last_report(fake, 0, 0x40)
+        read = last_report(fake, 0, 0xC0)
+        assert (write.transaction_id, write.payload) == (tx, bytes([0, code]))
+        assert (read.transaction_id, read.payload) == (tx, bytes(1))
+    # Game mode uses the standard LED commands on both links.
+    device.set_game_mode(True)
+    assert device.get_game_mode()
+    for cmd, value in [(0x00, 1), (0x80, 0)]:
+        report = last_report(fake, 0x03, cmd)
+        assert (report.transaction_id, report.payload) == (0xFF, bytes([1, 8, value]))
+
+
+def test_low_profile_receiver_only_uses_the_91_byte_collection(persistence):
+    # The receiver's interfaces 03 and 04 also have feature reports (issue #69).
+    receiver = FakeRazerDevice(0x02C9, interface=2)
+    mouse = FakeRazerDevice(0x00B9, interface=0)
+    backend = FakeHidBackend([mouse])
+    for index, length in [(3, 51), (4, 64)]:
+        other = backend.add(FakeRazerDevice(0x02C9, interface=index))
+        other.info = replace(other.info, usage_page=0x59, feature_length=length)
+    with DeviceManager(backend=backend, persistence=persistence) as manager:
+        assert manager.by_pid(0x02C9) is None
+        backend.add(receiver)
+        manager.scan()
+        assert len(manager.devices) == 2
+        manager.by_pid(0x02C9).set_brightness(40)
+        assert receiver.state.brightness[5] == 102
+        assert all(not fake.sent_reports for fake in backend.devices if fake is not receiver)
 
 
 # -- the Mouse Dock Pro's transaction id (issue #22) -------------------------

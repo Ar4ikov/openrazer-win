@@ -17,7 +17,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
-from ..devices.layouts import key_cell, key_column_shift
+from ..devices.layouts import has_custom_layout, key_cell
 from ..effects.frame import Frame
 from . import grid as grids
 from .grid import ChromaError
@@ -244,7 +244,7 @@ class ChromaBridge:
             return ('ears', tuple(colours))
         if caps.get('custom_frame') and cells > 1:
             rows, columns = dimensions
-            if kind == 'keyboard' and key_column_shift(caps.get('pid')):
+            if kind == 'keyboard' and has_custom_layout(caps.get('pid')):
                 # A board with its keys elsewhere in the matrix: each key of
                 # the SDK's grid goes to where this board has it.
                 colours = [grids.BLACK] * cells

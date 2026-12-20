@@ -523,12 +523,12 @@ fn groups(art: &Art) -> Vec<(&'static str, Vec<(u8, u8)>)> {
         (t("Arrows"), named(&["←", "↑", "→", "↓"])),
         (t("Letters"), named(&letters)),
         (t("Numbers"), art.shapes.iter().filter_map(|s| match s.region {
-            Region::Cell(1, c) if (2..=11).contains(&art.standard_column(1, c)) && s.label.len() == 1 => Some((1, c)),
+            Region::Cell(r, c) if matches!(art.standard_cell(r, c), Some((1, 2..=11))) && s.label.len() == 1 => Some((r, c)),
             _ => None,
         }).collect()),
         (t("F-keys"), named(&fkeys)),
         (t("Numpad"), art.shapes.iter().filter_map(|s| match s.region {
-            Region::Cell(r, c) if art.standard_column(r, c) >= 18 && (1..=5).contains(&r) => Some((r, c)),
+            Region::Cell(r, c) if matches!(art.standard_cell(r, c), Some((1..=5, 18..))) => Some((r, c)),
             _ => None,
         }).collect()),
         (t("Macro keys"), named(&["M1", "M2", "M3", "M4", "M5", "M6"])),
@@ -1120,6 +1120,37 @@ mod tests {
 
     fn base() -> Layer {
         layer(Color32::WHITE)
+    }
+
+    #[test]
+    fn low_profile_bottom_row_is_keys_and_the_numpad_stays_together() {
+        for pid in [0x02C9, 0x02CC] {
+            let caps = json!({"pid": pid, "custom_frame": true, "matrix_dimensions": [7, 22]});
+            let art = Art::build("keyboard", &caps, None);
+            for (label, cell) in [
+                ("Esc", (1, 1)), ("F2", (1, 3)), ("2", (2, 2)), ("W", (3, 2)),
+                ("E", (3, 3)), ("A", (4, 2)), ("Z", (5, 2)), ("", (6, 6)),
+            ] {
+                assert_eq!(cell_for(&art, label, Side::Left), Some(cell), "{label}");
+            }
+            assert_eq!(cell_for(&art, "0", Side::Right), Some((6, 18)));
+            assert_eq!(cell_for(&art, "Ctrl", Side::Left), Some((6, 0)));
+            assert_eq!(cell_for(&art, "Shift", Side::Right), Some((5, 13)));
+            let cells = cells_of(&art);
+            assert_eq!(cells.len(), 104 + 11);
+            assert!(cells.iter().all(|&(r, c)| r < 7 && c < 22));
+            assert_eq!(cell_for(&art, "M1", Side::Left), Some((0, 2)));
+            assert_eq!(cell_for(&art, "Bat", Side::Right), Some((1, 21)));
+            let groups: HashMap<_, _> = groups(&art).into_iter().collect();
+            assert_eq!(groups[t("Macro keys")].len(), 4);
+            assert_eq!(groups[t("Media keys")].len(), 3);
+            assert_eq!(groups[t("Numbers")].len(), 10);
+            assert!(groups[t("Numbers")].contains(&(2, 2)));
+            assert_eq!(art.standard_cell(3, 2), Some((2, 3)));
+            assert_eq!(art.standard_cell(4, 2), Some((3, 2)));
+            assert_eq!(groups[t("Numpad")].len(), 17);
+            assert!(groups[t("Numpad")].contains(&(6, 20)));
+        }
     }
 
     #[test]
