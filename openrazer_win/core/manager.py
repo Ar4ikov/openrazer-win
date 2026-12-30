@@ -4,14 +4,16 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from dataclasses import replace
 from typing import Optional
 
 from ..devices.database import DeviceDatabase, DeviceInfo, get_database
 from ..devices.recipes import RecipeTable, get_recipes
 from ..hid import get_backend
+from ..hid.base import HidError
 from .. import usbfilter
-from ..protocol import barracuda, blackshark, blackshark_v2pro, blackshark_v3x, razer_ble
-from ..protocol.report import VENDOR_ID
+from ..protocol import barracuda, blackshark, blackshark_v2pro, blackshark_v3x, mouse_dock, razer_ble
+from ..protocol.report import RazerReportError, Status, VENDOR_ID
 from .barracuda import BarracudaDevice
 from .blackshark import BlackSharkDevice
 from .blackshark_v2pro import BlackSharkV2ProDevice
@@ -21,9 +23,9 @@ from .device import RazerDevice
 from .kraken import KrakenDevice
 from .persistence import Persistence
 from .transport import (
-    FeatureChannel, ReportChannel, Transport, TunnelChannel, select_barracuda_interface,
-    select_blackshark_interface, select_blackshark_v3x_interface, select_control_interface,
-    select_kraken_interface,
+    DockedMouseTransport, FeatureChannel, ReportChannel, Transport, TunnelChannel,
+    select_barracuda_interface, select_blackshark_interface, select_blackshark_v3x_interface,
+    select_control_interface, select_kraken_interface,
 )
 
 logger = logging.getLogger(__name__)
@@ -150,15 +152,17 @@ class DeviceManager:
                     continue
                 key = self._key(meta, infos)
                 seen.add(key)
-                if key in self._devices:
-                    # The key service reads these instead of asking Windows again.
-                    self._devices[key].hid_collections = infos
-                    continue
-                device = self._build(meta, infos)
-                if device is not None:
-                    device.hid_collections = infos
+                device = self._devices.get(key)
+                if device is None:
+                    device = self._build(meta, infos)
+                    if device is None:
+                        continue
                     self._devices[key] = device
                     logger.info('found %s (%04x:%04x)', meta.name, meta.vid, meta.pid)
+                # The key service reads these instead of asking Windows again.
+                device.hid_collections = infos
+                if pid == mouse_dock.PRODUCT_ID:
+                    self._add_docked_mouse(device, by_pid, seen)
 
             swept = advertisers is not None
             if swept:
@@ -176,6 +180,35 @@ class DeviceManager:
             self._unsupported = unsupported
             self._unreachable = unreachable
             return self.devices
+
+    def _add_docked_mouse(self, dock: RazerDevice, by_pid: dict, seen: set) -> None:
+        """Only slot one has a known control route (openrazer/openrazer#2817)."""
+        try:
+            reply = dock.transport.send_payload(mouse_dock.wireless_connections())
+        except (HidError, RazerReportError, ValueError):
+            # Losing the radio query must not take the accessory off the bus.
+            logger.debug('could not read Mouse Dock Pro slots', exc_info=True)
+            return
+        if reply.status != Status.SUCCESSFUL or reply.transaction_id != 0x3F:
+            return
+        slots = mouse_dock.paired_slots(reply.payload)
+        if not slots:
+            return
+        available, pid = slots[0]
+        if not available or pid is None or pid in by_pid:
+            return  # prefer a mouse Windows already exposes on its own
+        meta = self.database.get(VENDOR_ID, pid)
+        if meta is None or meta.type != 'mouse' or meta.is_bluetooth:
+            return
+        key = 'dock:' + self._key(meta, dock.hid_collections)
+        seen.add(key)
+        if key not in self._devices:
+            meta = replace(meta, name=meta.name + ' (Docked)')
+            transport = DockedMouseTransport(dock.transport)
+            mouse = RazerDevice(meta, transport, self.persistence, self.recipes)
+            mouse.hid_collections = []  # the dock owns the input collections
+            self._devices[key] = mouse
+            logger.info('found %s (%04x:%04x)', meta.name, meta.vid, meta.pid)
 
     @staticmethod
     def _keep_bluetooth(device, swept: bool) -> bool:

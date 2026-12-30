@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- A supported mouse connected through the first pairing slot of a Mouse Dock Pro
+  now appears as a separate device marked **(Docked)**. It disappears when the
+  dock loses the wireless link and returns when the mouse reconnects (issue #79).
+
 ## [1.8.0] - 2026-12-10
 
 ### Added
