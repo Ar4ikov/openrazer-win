@@ -234,6 +234,36 @@ static BLACKWIDOW_V4_LOW_PROFILE: Board = Board {
     ..NO_MACRO_COLUMN
 };
 
+/// The numpad's cells: in the matrix of these tenkeyless boards, and dark.
+#[rustfmt::skip]
+const NO_NUMPAD: &[(u8, u8)] = &[
+    (1, 18), (1, 19), (1, 20), (1, 21), (2, 18), (2, 19), (2, 20), (2, 21), (3, 18), (3, 19), (3, 20),
+    (4, 18), (4, 19), (4, 20), (4, 21), (5, 19), (5, 20),
+];
+
+/// The same, and Print Screen, Scroll Lock and Pause.
+#[rustfmt::skip]
+const NO_NUMPAD_OR_PRINT_SCREEN: &[(u8, u8)] = &[
+    (0, 15), (0, 16), (0, 17),
+    (1, 18), (1, 19), (1, 20), (1, 21), (2, 18), (2, 19), (2, 20), (2, 21), (3, 18), (3, 19), (3, 20),
+    (4, 18), (4, 19), (4, 20), (4, 21), (5, 19), (5, 20),
+];
+
+/// The Huntsman V3 Pro Tenkeyless, as OpenRGB has it: two buttons and the
+/// dial where others have Print Screen and the two after it.  Its 8KHz and
+/// Low-profile models are taken to be the same.  The cells are also in
+/// openrazer_win/devices/layouts.py.
+static HUNTSMAN_V3_PRO_TKL: Board = Board {
+    shift: 0,
+    unlit: NO_NUMPAD_OR_PRINT_SCREEN,
+    extra: &[(0, 15, 15.35, 0.1, 0.8, 0.8, "Game"), (0, 16, 16.35, 0.1, 0.8, 0.8, "Play"), (0, 18, 17.25, 0.0, 1.0, 1.0, "Dial")],
+    ..NO_MACRO_COLUMN
+};
+
+/// The Huntsman V3 HE Magnetic Tenkeyless: what is over its Insert, Home and
+/// Page Up is not known, so those keep their usual names.
+static NO_NUMPAD_BOARD: Board = Board { shift: 0, unlit: NO_NUMPAD, ..NO_MACRO_COLUMN };
+
 static BLACKWIDOW_V4: Board = Board {
     first_key_row: 0,
     left: &[],
@@ -273,6 +303,8 @@ pub fn board(pid: u64) -> Option<&'static Board> {
         0x02C9 | 0x02CC => Some(&BLACKWIDOW_V4_LOW_PROFILE),
         // The BlackWidow V4 Tenkeyless, and its low-profile model.
         0x02D2 | 0x02D4 | 0x02D5 | 0x02D7 => Some(&BLACKWIDOW_V4_TKL),
+        0x02A7 | 0x02D0 | 0x02E6 => Some(&HUNTSMAN_V3_PRO_TKL),
+        0x02EA => Some(&NO_NUMPAD_BOARD),
         0x0287 => Some(&BLACKWIDOW_V4),
         0x028D => Some(&BLACKWIDOW_V4_PRO),
         _ => None,
@@ -588,6 +620,28 @@ mod tests {
         let layout = keyboard_on(6, 17, Variant::Ansi, true, board(0x0298));
         assert!(!layout.keys.iter().any(|k| ["PrtSc", "ScrLk", "Pause"].contains(&k.label)));
         assert_eq!(find(&layout, 1, 14).unwrap().label, "Ins");
+    }
+
+    #[test]
+    fn a_tenkeyless_huntsman_v3_pro_has_no_numpad_in_its_wide_matrix() {
+        for pid in [0x02A7, 0x02D0, 0x02E6, 0x02EA] {
+            let board = board(pid).unwrap();
+            let layout = keyboard_on(6, 22, Variant::Ansi, true, Some(board));
+            assert!(layout.width < 18.5, "{pid:04X} is {} wide", layout.width);
+            for (row, col, label) in [(0, 1, "Esc"), (1, 1, "`"), (3, 2, "A"), (1, 17, "PgUp"), (5, 17, "→"), (5, 7, "")] {
+                assert_eq!(find(&layout, row, col).map(|k| k.label), Some(label), "{pid:04X} {row}·{col}");
+            }
+            assert!(!layout.keys.iter().any(|k| k.label == "Num" || k.row > 0 && k.col > 17), "{pid:04X}");
+            assert!(board.logo.cell().is_none());
+        }
+        let tkl = keyboard_on(6, 22, Variant::Iso, true, board(0x02D0));
+        assert_eq!(find(&tkl, 0, 18).unwrap().label, "Dial");
+        assert!(!tkl.keys.iter().any(|k| k.label == "PrtSc"));
+        for (i, a) in tkl.keys.iter().enumerate() {
+            for b in &tkl.keys[i + 1..] {
+                assert!((a.row, a.col) != (b.row, b.col), "{a:?} and {b:?} share an LED");
+            }
+        }
     }
 
     #[test]

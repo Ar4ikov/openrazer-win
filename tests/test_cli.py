@@ -419,6 +419,22 @@ def test_the_huntsman_v2_has_its_media_keys_and_the_pro_tkl_no_print_screen():
     assert not {'PRTSCR', 'SCRLK', 'PAUSE'} & set(tkl)
 
 
+@pytest.mark.parametrize('pid, name', [
+    (0x02A7, 'Razer Huntsman V3 Pro TKL'), (0x02D0, 'Razer Huntsman V3 Pro Tenkeyless 8KHz'),
+    (0x02E6, 'Razer Huntsman V3 Pro Low-profile Tenkeyless 8KHz'),
+    (0x02EA, 'Razer Huntsman V3 HE Magnetic Tenkeyless 8KHz')])
+def test_a_tenkeyless_board_in_a_wide_matrix_has_no_numpad(pid, name):
+    """Upstream gives them the 6 x 22 of a full-size board (issue #71)."""
+    standard = keymap_for('keyboard', 'Razer BlackWidow Chroma')
+    keymap = keymap_for('keyboard', name, pid)
+    for key in ('ESC', 'F12', 'A', 'INS', 'PAGEUP', 'RIGHTARROW', 'SPACE'):
+        assert keymap[key] == standard[key], key
+    assert not {'NP0', 'NP5', 'NUMLK', 'M1', 'LOGO'} & set(keymap)
+    assert ('PRTSCR' in keymap) == (pid == 0x02EA)
+    if pid != 0x02EA:
+        assert (keymap['MEDIA_PLAY'], keymap['VOL_UP']) == ((0, 16), (0, 18))
+
+
 def test_keymap_families_are_distinct():
     keymaps = get_keymaps()
     assert set(keymaps) >= {'default', 'tartarus', 'orbweaver'}

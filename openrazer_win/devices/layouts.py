@@ -9,7 +9,9 @@ BlackWidow V3 Pro has no macro column at all: Esc is in column 0, and every
 other key one column nearer (issue #36).  So have the Huntsman V2, the
 DeathStalker V2 and the BlackWidow V4 Tenkeyless, as OpenRGB lays them out;
 on some of them a row has a gap, past which the keys are back where every
-other board has them.
+other board has them.  The tenkeyless Huntsman V3 Pro has its keys where every
+other board has them, in a matrix as wide as a full-size one: the numpad's
+columns are there and light nothing.
 """
 from __future__ import annotations
 
@@ -60,7 +62,17 @@ KEYS_BACK_FROM = {
 #: Keys of the standard matrix a board has no light for.  The DeathStalker V2
 #: Pro Tenkeyless has none over Print Screen, Scroll Lock and Pause.
 _NO_PRINT_SCREEN = frozenset(((0, 15), (0, 16), (0, 17)))
-KEYS_UNLIT = {0x0296: _NO_PRINT_SCREEN, 0x0298: _NO_PRINT_SCREEN}
+
+#: Tenkeyless boards upstream gives a 6 x 22 matrix.  OpenRGB has the Huntsman
+#: V3 Pro TKL as 6 x 19, with Esc in column 1, two buttons and a dial over
+#: Insert, Home and Page Up, and no Print Screen; the 8KHz and Low-profile
+#: models are taken to be the same, which nobody has checked key by key.  What
+#: the Huntsman V3 HE Magnetic has there is not known, so it keeps the usual.
+_NO_NUMPAD = frozenset((row, column) for row in range(1, 6) for column in range(18, 22))
+_HUNTSMAN_V3_PRO_TKL = (0x02A7, 0x02D0, 0x02E6)
+
+KEYS_UNLIT = {0x0296: _NO_PRINT_SCREEN, 0x0298: _NO_PRINT_SCREEN, 0x02EA: _NO_NUMPAD}
+KEYS_UNLIT.update((pid, _NO_NUMPAD | _NO_PRINT_SCREEN) for pid in _HUNTSMAN_V3_PRO_TKL)
 
 #: Where the standard matrix has the logo, which is not a key and does not
 #: move with them, and product id -> where this board has it, or None for a
@@ -69,6 +81,7 @@ LOGO = (0, 20)
 LOGO_CELLS = {0x025A: (3, 14), 0x025C: (3, 14)}
 LOGO_CELLS.update((pid, None) for pid, shift in KEY_COLUMN_SHIFT.items()
                   if shift < 0 and pid not in LOGO_CELLS)
+LOGO_CELLS.update((pid, None) for pid in _HUNTSMAN_V3_PRO_TKL + (0x02EA,))
 
 #: The four media keys over the numpad, which these boards have in their
 #: matrix where others have nothing.  The volume roller beside them has no
@@ -92,6 +105,14 @@ _HUNTSMAN_V2_KEYS = {
     'MUTE': (0, 20), 'VOL_UP': None, 'VOL_DOWN': None,
 }
 
+#: The tenkeyless Huntsman V3 Pro's, from OpenRGB.  Its dial is reported not
+#: to light in direct mode on the full-size board (OpenRGB #4598); a cell that
+#: lights nothing does no harm, so it is there.
+_HUNTSMAN_V3_PRO_TKL_KEYS = {
+    'MEDIA_BACK': None, 'MEDIA_PLAY': (0, 16), 'MEDIA_FORWARD': None,
+    'MUTE': (0, 18), 'VOL_UP': (0, 18), 'VOL_DOWN': (0, 18),
+}
+
 #: Illuminated controls on the top of the full-size Low-profile. The
 #: roller itself has no LED. The observed ANSI backslash is above Enter.
 _LOW_PROFILE_KEYS = {
@@ -110,6 +131,7 @@ BOARD_KEYS = {
     0x02C9: _LOW_PROFILE_KEYS,
     0x02CC: _LOW_PROFILE_KEYS,
 }
+BOARD_KEYS.update((pid, _HUNTSMAN_V3_PRO_TKL_KEYS) for pid in _HUNTSMAN_V3_PRO_TKL)
 
 
 def board_keys(pid: Optional[int]) -> dict:
@@ -122,7 +144,7 @@ def key_column_shift(pid: Optional[int]) -> int:
 
 
 def has_custom_layout(pid: Optional[int]) -> bool:
-    return pid in KEY_COLUMN_SHIFT or pid in _LOW_PROFILE
+    return pid in KEY_COLUMN_SHIFT or pid in _LOW_PROFILE or pid in KEYS_UNLIT
 
 
 def key_cell(pid: Optional[int], row: int, column: int) -> Optional[Tuple[int, int]]:
@@ -145,14 +167,14 @@ def key_cell(pid: Optional[int], row: int, column: int) -> Optional[Tuple[int, i
                 return row + 1, column - 1
         return row + 1, column
     shift = key_column_shift(pid)
-    if not shift:
+    if not shift and pid not in KEYS_UNLIT:
         return row, column
     if (row, column) == LOGO and pid in LOGO_CELLS:
         return LOGO_CELLS[pid]
     if (row, column) in KEYS_UNLIT.get(pid, ()):
         return None
     if column == 0:
-        if shift < 0:
+        if shift <= 0:
             return None         # no macro column
         # The macro column: M6 or the dial on top, then M5 down to M1.
         return (6 - row if 1 <= row <= 5 else row), shift
