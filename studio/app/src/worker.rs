@@ -74,6 +74,11 @@ pub struct Detail {
     pub scroll_wheel: Option<Value>,
     /// The sensor's rotation and lift-off distances, on a mouse that has them.
     pub sensor: Option<Value>,
+    /// The wireless receiver's three indicator LED modes (0 off, 1 battery,
+    /// 2 link quality, 3 polling rate, 4 DPI stage), when it has them.
+    pub dongle_leds: Option<Value>,
+    /// The receiver's radio link, 1 red to 4 green.
+    pub link_quality: Option<i64>,
     pub idle_time: Option<i64>,
     pub low_battery: Option<f64>,
     pub game_mode: Option<bool>,
@@ -516,6 +521,16 @@ impl Worker {
         if caps["sensor"].is_object() {
             if let Ok(sensor) = self.with(|c| c.device(serial, "get_sensor", vec![], None)) {
                 self.update(serial, |d| d.sensor = Some(sensor));
+            }
+        }
+        if caps["dongle_leds"].is_object() {
+            if let Ok(leds) = self.with(|c| c.device(serial, "get_hyperpolling_wireless_dongle_multi_indicator_led_modes", vec![], None)) {
+                self.update(serial, |d| d.dongle_leds = Some(leds));
+            }
+        }
+        if caps["link_quality"].is_array() {
+            if let Ok(quality) = self.with(|c| c.device(serial, "get_dongle_link_quality", vec![], None)) {
+                self.update(serial, |d| d.link_quality = quality.as_i64());
             }
         }
     }

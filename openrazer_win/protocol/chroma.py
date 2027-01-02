@@ -778,6 +778,22 @@ def misc_set_hyperpolling_wireless_dongle_indicator_led_mode(mode: int) -> Razer
     return report
 
 
+def misc_get_hyperpolling_wireless_dongle_multi_indicator_led_modes() -> RazerReport:
+    """The three indicator LEDs of a HyperSpeed dongle, read back as modes."""
+    return get_razer_report(0x07, 0x95, 0x03)
+
+
+def misc_set_hyperpolling_wireless_dongle_multi_indicator_led_modes(
+        mode1: int, mode2: int, mode3: int) -> RazerReport:
+    """What each of the three LEDs shows: 0 off, 1 battery, 2 link, 3 polling,
+    4 DPI stage (upstream's razerchromacommon.c)."""
+    report = get_razer_report(0x07, 0x15, 0x03)
+    report.set_argument(0, mode1)
+    report.set_argument(1, mode2)
+    report.set_argument(2, mode3)
+    return report
+
+
 def misc_set_hyperpolling_wireless_dongle_pair_step1(pid: int) -> RazerReport:
     report = get_razer_report(0x00, 0x46, 0x01)
     report.set_argument(0, 0x01)

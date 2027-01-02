@@ -280,6 +280,29 @@ def _single_profile_seed() -> dict:
 #: Products whose onboard memory has no profile list.
 SINGLE_PROFILE_PIDS = frozenset({0x007A, 0x007B})
 
+#: Products with one onboard profile that answer the active-profile read with
+#: a failure: the Viper V4 Pro, cable and receiver (rztray, checked on fw 1.3).
+VIPER_V4_ONBOARD_PIDS = frozenset({0x00E5, 0x00E6})
+
+
+def _viper_v4_seed() -> dict:
+    """Onboard memory of a Viper V4 Pro: one profile, eight buttons.
+
+    It lists profile 1 but refuses to say which profile is active (status
+    FAILURE), so the only listed profile is taken as the one in use.  Buttons
+    and bindings are the ones its own panel reported in rztray's checks.
+    """
+    buttons = [1, 2, 3, 4, 5, 0x60, 9, 10]
+    does = {0x60: (0x06, 6)}
+    bindings = {}
+    for button in buttons:
+        fn, arg = does.get(button, (0x01, button))
+        for layer in (0, 1):
+            bindings[(1, button, layer)] = (fn, 1, bytes((arg,)).ljust(5, b'\0'))
+            bindings[(0, button, layer)] = bindings[(1, button, layer)]
+    return {'max': 1, 'active': None, 'active_fails': True, 'profiles': [1],
+            'names': {}, 'buttons': buttons, 'bindings': bindings, 'macros': {}}
+
 #: Mice that ignore the plain DPI command and only go by the DPI stages of
 #: their active profile: the Basilisk V4 Pro, wired and on its receiver
 #: (openrazer/openrazer#2975).  A DPI write leaves them as they were, and the
@@ -560,6 +583,17 @@ class FakeDeviceState:
         self.sensor_lift = (0x01, 0x00)
         self.sensor_levels = (0x0C, 0x0B)
         self.sensor_rotation = (0x00, 0x00)
+        #: Dynamic sensitivity: its switch and its curve code.
+        self.sensor_dynamic_state = 0
+        self.sensor_dynamic_mode = 0
+        #: A mouse that says yes to a dynamic mode and keeps the one it had.
+        self.ignore_dynamic = False
+        #: The receiver's three indicator LEDs and its radio link quality
+        #: (class 0x07; the dongle here is a Viper V4 Pro's).
+        self.dongle_leds = [2, 1, 3]
+        self.dongle_link_quality = 4
+        #: A dongle that says yes to new LED modes and keeps the old ones.
+        self.ignore_dongle_leds = False
         #: A mouse that says yes to a lift mode and keeps the one it had.
         self.ignore_lift = False
         self.poll_rate = 500
@@ -755,6 +789,8 @@ class FakeRazerDevice:
             serial or 'FAKE{0:010d}'.format(next(_SERIAL_COUNTER)))
         if product_id in SINGLE_PROFILE_PIDS:
             self.state.onboard = _single_profile_seed()
+        elif product_id in VIPER_V4_ONBOARD_PIDS:
+            self.state.onboard = _viper_v4_seed()
         self.state.dpi_from_stages = product_id in STAGE_DPI_PIDS
         if headset and v3x:
             self.headset = FakeHeadsetV3X(self.state.serial,
@@ -908,6 +944,16 @@ class FakeRazerDevice:
             state.sensor_rotation = (args[1], args[2])
         elif (cls, cmd) == (0x0B, 0x94):
             response.set_arguments(1, state.sensor_rotation)
+        elif (cls, cmd) == (0x0B, 0x10):  # dynamic sensitivity on or off
+            if not state.ignore_dynamic:
+                state.sensor_dynamic_state = args[1]
+        elif (cls, cmd) == (0x0B, 0x90):
+            response.set_argument(1, state.sensor_dynamic_state)
+        elif (cls, cmd) == (0x0B, 0x11):  # dynamic sensitivity curve
+            if not state.ignore_dynamic:
+                state.sensor_dynamic_mode = args[1]
+        elif (cls, cmd) == (0x0B, 0x91):
+            response.set_argument(1, state.sensor_dynamic_mode)
         elif (cls, cmd) == (0x04, 0x01):  # set dpi (byte form)
             state.dpi = (args[0] * 100, args[1] * 100)
         elif (cls, cmd) == (0x04, 0x81):
@@ -968,6 +1014,13 @@ class FakeRazerDevice:
             state.low_battery_threshold = args[0]
         elif (cls, cmd) == (0x07, 0x81):
             response.set_argument(0, state.low_battery_threshold)
+        elif (cls, cmd) == (0x07, 0x95):  # the three receiver indicator LEDs
+            response.set_arguments(0, bytes(state.dongle_leds))
+        elif (cls, cmd) == (0x07, 0x15):  # set the three receiver indicator LEDs
+            if not state.ignore_dongle_leds:
+                state.dongle_leds = [args[0], args[1], args[2]]
+        elif (cls, cmd) == (0x07, 0x96):  # receiver radio link quality
+            response.set_argument(0, state.dongle_link_quality)
         elif (cls, cmd) in ((0x03, 0x0B), (0x0F, 0x03), (0x03, 0x0C)):
             state.frames[len(state.frames)] = bytes(request.arguments)
         return response
@@ -982,7 +1035,9 @@ class FakeRazerDevice:
         if (cls, cmd) == (0x05, 0x81):
             response.set_arguments(0, bytes([onboard['max'], *onboard['profiles']]))
         elif (cls, cmd) == (0x05, 0x84):
-            if onboard['active'] is None:
+            if onboard.get('active_fails'):
+                response.status = Status.FAILURE
+            elif onboard['active'] is None:
                 response.status = Status.NOT_SUPPORTED
             else:
                 response.set_argument(0, onboard['active'])

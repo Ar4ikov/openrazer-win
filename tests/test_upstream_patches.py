@@ -106,6 +106,23 @@ def test_the_pro_type_ultra_is_driven_on_its_third_interface(pid, transaction_id
         device.close()
 
 
+# -- the Viper V4 Pro's receiver LEDs (local patch) ---------------------------
+
+def test_the_viper_v4_pro_receiver_has_the_deathadder_v4_pro_leds(recipes, persistence):
+    device, fake = make_device(0x00E6, persistence)
+    try:
+        device.set_hyperpolling_wireless_dongle_multi_indicator_led_modes(4, 3, 2)
+        report = last_report(fake, 0x07, 0x15)
+        assert report.transaction_id == 0x1F
+        assert list(report.arguments[:3]) == [4, 3, 2]
+        fake.state.sent.clear()
+        assert device.get_hyperpolling_wireless_dongle_multi_indicator_led_modes() == [4, 3, 2]
+        read = last_report(fake, 0x07, 0x95)
+        assert (read.transaction_id, read.data_size) == (0x1F, 3)
+    finally:
+        device.close()
+
+
 # -- the Mouse Dock Pro's transaction id (issue #22) -------------------------
 
 @pytest.mark.parametrize('apply', [

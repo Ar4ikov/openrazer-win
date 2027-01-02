@@ -161,6 +161,19 @@ def checks_for(device: RazerDevice) -> list:
             device.set_sidetone_level(sidetone) if sidetone else None,
             device.set_equalizer_preset('game'),
             device.get_audio())))
+    if caps.get('sensor'):
+        checks.append(('sensor', lambda: (device.set_sensor_rotation(0),
+                                          device.get_sensor())))
+        if 'dynamic_sensitivity' in caps['sensor']:
+            checks.append(('dynamic_sensitivity', lambda: (
+                device.set_dynamic_sensitivity('off'),
+                device.get_dynamic_sensitivity())))
+    if caps.get('dongle_leds'):
+        checks.append(('dongle_leds', lambda: (
+            device.set_hyperpolling_wireless_dongle_multi_indicator_led_modes(2, 1, 3),
+            device.get_hyperpolling_wireless_dongle_multi_indicator_led_modes())))
+    if caps.get('link_quality'):
+        checks.append(('link_quality', device.get_dongle_link_quality))
     if caps['custom_frame']:
         rows, columns = caps['matrix_dimensions'] or (1, 1)
         colours = bytes(GREEN) * columns

@@ -486,6 +486,59 @@ def test_the_probe_reads_profile_zero_on_a_mouse_with_no_list(persistence):
         viper.transport.close()
 
 
+# -- a mouse with one profile that will not say which is active: the Viper V4 Pro --
+
+@pytest.mark.parametrize('pid', [0x00E5, 0x00E6])
+def test_the_viper_v4_pro_edits_its_one_profile(persistence, pid):
+    viper, fake = make_device(pid, persistence)
+    try:
+        assert viper.capabilities()['onboard_buttons'] is True
+        assert viper.get_onboard_profiles() == {
+            'active': 1, 'max': 1, 'profiles': [{'id': 1, 'name': None}]}
+        assert viper.get_active_onboard_profile() == 1
+        assert [b['name'] for b in viper.get_buttons()] == [
+            'left', 'right', 'middle', 'back', 'forward', 'dpi', 'wheelup', 'wheeldown']
+        assert viper.get_button_binding(1, 0x60)['action'] == 'dpi:cycle'
+        fake.state.sent.clear()
+        assert viper.set_button_binding(1, 4, 'key:f13') == {
+            'action': 'back', 'fn': 1, 'size': 1, 'data': [4, 0, 0, 0, 0]}
+        writes = onboard_reports(fake, 0x0C)
+        assert len(writes) == 1
+        assert bytes(writes[0].arguments[:7]) == bytes((1, 4, 0, 2, 2, 0, 0x68))
+        assert viper.get_button_binding(1, 4)['action'] == 'key:f13'
+        assert viper.get_button_binding(1, 5)['action'] == 'forward'
+        assert all(r.transaction_id == 0x1F for r in onboard_reports(fake))
+    finally:
+        viper.transport.close()
+
+
+def test_the_viper_v4_pro_probe_reads_without_errors(persistence):
+    viper, fake = make_device(0x00E6, persistence)
+    try:
+        found = viper.probe_onboard_buttons()
+        assert found['verified'] is True
+        assert found['profiles'] == [1] and found['active'] == 1
+        assert found['errors'] == []
+        rows = {(r['name'], r['layer']): r['action'] for r in found['bindings']}
+        assert rows[('dpi', 'normal')] == 'dpi:cycle'
+        assert rows[('forward', 'hypershift')] == 'forward'
+        assert len(found['bindings']) == 16
+    finally:
+        viper.transport.close()
+
+
+def test_the_viper_v4_pro_backup_and_restore(persistence):
+    viper, fake = make_device(0x00E6, persistence)
+    try:
+        doc = viper.backup_button_bindings(1)
+        assert doc['profile'] == 1 and len(doc['bindings']) == 8 * 2
+        viper.set_button_binding(1, 4, 'middle')
+        assert viper.restore_button_bindings(doc) == 1
+        assert viper.get_button_binding(1, 4)['action'] == 'back'
+    finally:
+        viper.transport.close()
+
+
 def test_the_cli_names_an_old_daemon(monkeypatch, capsys):
     from openrazer_win import cli
     monkeypatch.setattr(cli, 'daemon_version_mismatch', lambda: '1.6.6')

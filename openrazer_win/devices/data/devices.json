@@ -5750,6 +5750,7 @@
     "get_device_type_mouse",
     "get_dpi_stages",
     "get_dpi_xy",
+    "get_hyperpolling_wireless_dongle_multi_indicator_led_modes",
     "get_idle_time",
     "get_low_battery_threshold",
     "get_poll_rate",
@@ -5758,6 +5759,7 @@
     "max_dpi",
     "set_dpi_stages",
     "set_dpi_xy",
+    "set_hyperpolling_wireless_dongle_multi_indicator_led_modes",
     "set_idle_time",
     "set_low_battery_threshold",
     "set_poll_rate"

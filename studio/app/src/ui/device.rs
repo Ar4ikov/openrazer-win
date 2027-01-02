@@ -193,8 +193,33 @@ fn scroll_wheel(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit:
     });
 }
 
-/// The sensor: which way is up, and how far from the pad it stops tracking.
+/// What one of the receiver's three LEDs shows, from its capability name.
+fn dongle_led_label(mode: &str) -> &'static str {
+    match mode {
+        "off" => t("Off"),
+        "battery" => t("Battery"),
+        "link" => t("Link quality"),
+        "polling" => t("Polling rate"),
+        "dpi" => t("DPI stage"),
+        _ => "—",
+    }
+}
+
+/// The radio link quality a receiver reports, 1 red to 4 green.
+fn link_label(quality: i64) -> &'static str {
+    match quality {
+        1 => t("Poor"),
+        2 => t("Fair"),
+        3 => t("Good"),
+        4 => t("Excellent"),
+        _ => "—",
+    }
+}
+
+/// The sensor: which way is up, how far from the pad it stops tracking, and
+/// how the pointer speeds up.
 fn sensor(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut super::edit::DeviceEdit, later: &mut Vec<(String, Command)>) {
+    use super::edit::DynamicSensitivity;
     let Some(mut sensor) = edit.sensor else { return };
     let range = |key: &str, default: [f64; 2]| {
         let at = |i: usize| caps["sensor"][key][i].as_f64().unwrap_or(default[i]);
@@ -202,13 +227,41 @@ fn sensor(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut 
     };
     let call = |method: &str, args: Vec<serde_json::Value>| Command::Call { serial: serial.to_string(), method: method.into(), args, zone: None, then: Then::Performance };
     let before = sensor;
+    let dynamic_label = |mode: DynamicSensitivity| match mode {
+        DynamicSensitivity::Off => t("Off"),
+        DynamicSensitivity::Classic => t("Classic"),
+        DynamicSensitivity::Natural => t("Natural"),
+        DynamicSensitivity::Jump => t("Jump"),
+        DynamicSensitivity::Custom => t("Custom"),
+    };
     widgets::group(ui, t("Sensor"), |g| {
+        let mut rotation_on = sensor.rotation_on;
+        if g.switch(t("Rotation"), t("Turns the pointer's movement, for a mouse held at an angle. 0° is straight."), &mut rotation_on) {
+            sensor.set_rotation_on(rotation_on);
+        }
         let mut degrees = sensor.rotation as f64;
-        g.field(t("Rotation"), t("Turns the pointer's movement, for a mouse held at an angle. 0° is straight."), |ui| {
-            if widgets::slider_field(ui, ("rotation", serial), &mut degrees, range("rotation", [-44.0, 44.0]), 1.0, 0, "°", 88.0) {
-                sensor.rotation = degrees.round() as i64;
-            }
+        g.field(t("Angle"), "", |ui| {
+            ui.add_enabled_ui(sensor.rotation_on, |ui| {
+                if widgets::slider_field(ui, ("rotation", serial), &mut degrees, range("rotation", [-44.0, 44.0]), 1.0, 0, "°", 88.0) && sensor.rotation_on {
+                    sensor.set_rotation(degrees.round() as i64);
+                }
+            });
         });
+        let modes: Vec<DynamicSensitivity> = match caps["sensor"]["dynamic_sensitivity"].as_array() {
+            Some(items) if !items.is_empty() => items.iter().filter_map(|m| m.as_str()).map(|m| DynamicSensitivity::read(&json!(m))).collect(),
+            _ => Vec::new(),
+        };
+        if !modes.is_empty() {
+            let options: Vec<(DynamicSensitivity, String)> = modes.iter().map(|m| (*m, dynamic_label(*m).to_string())).collect();
+            g.custom(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(RichText::new(t("Dynamic sensitivity")).size(14.0).color(TEXT));
+                    widgets::help(ui, t("Speeds the pointer up or slows it down the faster you move."));
+                    widgets::segmented(ui, &options, &mut sensor.dynamic);
+                });
+            });
+        }
         g.switch(t("Asymmetric cut-off"), t("A distance each for lifting the mouse and for putting it down."), &mut sensor.asymmetric);
         if sensor.asymmetric {
             let (mut lift_off, mut landing) = (sensor.lift_off as f64, sensor.landing as f64);
@@ -241,6 +294,9 @@ fn sensor(ui: &mut egui::Ui, caps: &serde_json::Value, serial: &str, edit: &mut 
     if sensor.rotation != before.rotation {
         later.push((format!("rotation:{serial}"), call("set_sensor_rotation", vec![json!(sensor.rotation)])));
     }
+    if sensor.dynamic != before.dynamic {
+        later.push((format!("dynamic:{serial}"), call("set_dynamic_sensitivity", vec![json!(sensor.dynamic.name())])));
+    }
     let cutoff = |s: &super::edit::SensorEdit| (s.asymmetric, s.lift_off, s.landing, s.distance);
     if cutoff(&sensor) != cutoff(&before) {
         let command = if sensor.asymmetric {
@@ -265,7 +321,7 @@ fn tabs_for(device: &Device, snap: &Snapshot) -> Vec<Tab> {
     let caps = detail.and_then(|d| d.caps.as_ref());
     let mut tabs = vec![];
     if let Some(caps) = caps {
-        if caps["dpi"] == true || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object() || super::snaptap::shown_on(device) {
+        if caps["dpi"] == true || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object() || caps["dongle_leds"].is_object() || super::snaptap::shown_on(device) {
             tabs.push(Tab::Performance);
         }
         if caps["zones"].as_object().is_some_and(|z| !z.is_empty()) {
@@ -423,7 +479,7 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
     let mut later: Vec<(String, Command)> = Vec::new();
     let edit = app.edits.entry(serial.clone()).or_default();
     let has_dpi = caps["dpi"] == true;
-    let has_side = caps["dpi_stages"] == true && edit.stages.is_some() || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object();
+    let has_side = caps["dpi_stages"] == true && edit.stages.is_some() || caps["poll_rate"] == true || caps["keyswitch_optimization"] == true || caps["scroll_mode"] == true || caps["sensor"].is_object() || caps["dongle_leds"].is_object();
     let snaptap = super::snaptap::shown_on(device);
     if !has_dpi && !has_side {
         // A keyboard here only for Snap Tap.
@@ -462,9 +518,10 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
             widgets::group(ui, t("Sensitivity"), |g| {
                 let (x, y) = edit.dpi.unwrap_or((800, 800));
                 let (mut fx, mut fy) = (x as f64, y as f64);
+                let step = caps["dpi_step"].as_f64().unwrap_or(50.0).max(1.0);
                 let mut changed = false;
                 g.field(t("Sensitivity"), t("Dots per inch: the higher, the further the pointer goes."), |ui| {
-                    changed |= widgets::slider_field(ui, ("dpi-x", &serial), &mut fx, 100.0..=max_dpi as f64, 50.0, 0, "DPI", 104.0);
+                    changed |= widgets::slider_field(ui, ("dpi-x", &serial), &mut fx, 100.0..=max_dpi as f64, step, 0, "DPI", 104.0);
                 });
                 let mut separate = !edit.dpi_linked;
                 if g.switch(t("Separate X and Y"), t("Set the vertical sensitivity on its own."), &mut separate) {
@@ -477,7 +534,7 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                 g.field(t("Vertical"), "", |ui| {
                     ui.add_enabled_ui(!edit.dpi_linked, |ui| {
                         let mut shown = if edit.dpi_linked { fx } else { fy };
-                        if widgets::slider_field(ui, ("dpi-y", &serial), &mut shown, 100.0..=max_dpi as f64, 50.0, 0, "DPI", 104.0) {
+                        if widgets::slider_field(ui, ("dpi-y", &serial), &mut shown, 100.0..=max_dpi as f64, step, 0, "DPI", 104.0) {
                             fy = shown;
                             changed = true;
                         }
@@ -615,6 +672,48 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                         }
                     });
                 });
+            }
+            if caps["dongle_leds"].is_object() {
+                let modes: Vec<String> = caps["dongle_leds"]["modes"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_string)).collect();
+                let mut leds = edit.dongle.unwrap_or(super::edit::DongleEdit { leds: [0, 0, 0] }).leds;
+                let before = leds;
+                let quality = snap.details.get(&serial).and_then(|d| d.link_quality);
+                widgets::group(ui, t("Receiver"), |g| {
+                    g.intro(t("The three lights on the wireless receiver."));
+                    for (index, led) in leds.iter_mut().enumerate() {
+                        let label = tf("LED {}", &[&(index + 1)]);
+                        g.field(&label, "", |ui| {
+                            let current = *led;
+                            let shown = usize::try_from(current).ok().and_then(|i| modes.get(i)).map_or("—".to_string(), |m| dongle_led_label(m).to_string());
+                            let mut picked = None;
+                            widgets::select(ui, ("dongle-led", &serial, index), shown, 180.0, |ui| {
+                                for (code, mode) in modes.iter().enumerate() {
+                                    if widgets::option(ui, code as i64 == current, dongle_led_label(mode)).clicked() {
+                                        picked = Some(code as i64);
+                                    }
+                                }
+                            });
+                            if let Some(code) = picked {
+                                *led = code;
+                            }
+                        });
+                    }
+                    if let Some(q) = quality {
+                        g.field(t("Link quality"), t("How strong the receiver's radio link is."), |ui| {
+                            widgets::badge(ui, link_label(q), if q >= 3 { ACCENT } else { theme::WARN });
+                        });
+                    }
+                });
+                if leds != before {
+                    edit.dongle = Some(super::edit::DongleEdit { leds });
+                    send.push(Command::Call {
+                        serial: serial.clone(),
+                        method: "set_hyperpolling_wireless_dongle_multi_indicator_led_modes".into(),
+                        args: vec![json!(leds[0]), json!(leds[1]), json!(leds[2])],
+                        zone: None,
+                        then: Then::Performance,
+                    });
+                }
             }
             if caps["scroll_mode"] == true {
                 scroll_wheel(ui, &caps, &serial, edit, &mut send);
