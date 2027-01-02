@@ -21,7 +21,7 @@ mod win {
     use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, POINT, RECT};
     use windows_sys::Win32::Graphics::Dwm::{
-        DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+        DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
     };
     use windows_sys::Win32::System::Threading::CreateMutexW;
     use windows_sys::Win32::UI::Shell::{
@@ -30,8 +30,8 @@ mod win {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, FindWindowW, GetWindow, GetWindowLongPtrW, GetWindowPlacement, IsIconic, IsWindowVisible, LoadIconW,
-        SetForegroundWindow, SetWindowLongPtrW, SetWindowPlacement, ShowWindow, SystemParametersInfoW, GWL_EXSTYLE, GW_HWNDPREV, HWND_MESSAGE,
-        IDI_WARNING, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, WINDOWPLACEMENT, WPF_SETMINPOSITION, WS_EX_APPWINDOW,
+        SetForegroundWindow, SetWindowLongPtrW, SetWindowPlacement, ShowWindow, GWL_EXSTYLE, GW_HWNDPREV, HWND_MESSAGE,
+        IDI_WARNING, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, WINDOWPLACEMENT, WPF_SETMINPOSITION, WS_EX_APPWINDOW,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
 
@@ -143,26 +143,6 @@ mod win {
         }
     }
 
-    /// Windows 11's round corners on the window called `title`, which has no frame to have them.
-    pub fn round_corners(title: &str) {
-        if let Some(hwnd) = find(title) {
-            let round = DWMWCP_ROUND;
-            unsafe { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE as u32, (&raw const round).cast::<c_void>(), 4) };
-        }
-    }
-
-    /// Where a window of `size` points goes at the bottom of the main display, above the taskbar.
-    pub fn above_taskbar(size: egui::Vec2, pixels_per_point: f32) -> Option<egui::Pos2> {
-        let mut area = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-        // SAFETY: SPI_GETWORKAREA writes the one RECT it is given.
-        let got = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0) };
-        if got == 0 || pixels_per_point <= 0.0 {
-            return None;
-        }
-        let point = |pixels: i32| pixels as f32 / pixels_per_point;
-        Some(egui::pos2((point(area.left) + point(area.right) - size.x) / 2.0, point(area.bottom) - size.y - 48.0))
-    }
-
     fn copy(into: &mut [u16], text: &str) {
         let text: Vec<u16> = text.encode_utf16().take(into.len() - 1).collect();
         into[..text.len()].copy_from_slice(&text);
@@ -238,14 +218,10 @@ mod win {
     pub fn show() {}
     pub fn hide() {}
     pub fn toggle() {}
-    pub fn round_corners(_title: &str) {}
     pub fn notify(_title: &str, _text: &str) {}
-    pub fn above_taskbar(_size: egui::Vec2, _pixels_per_point: f32) -> Option<egui::Pos2> {
-        None
-    }
 }
 
-pub use win::{above_taskbar, claim_single_instance, hide, notify, round_corners, show, toggle};
+pub use win::{claim_single_instance, hide, notify, show, toggle};
 
 /// The program's icon: a green ring with a bright core, drawn rather than
 /// shipped, so the tray, the window and the executable all agree.

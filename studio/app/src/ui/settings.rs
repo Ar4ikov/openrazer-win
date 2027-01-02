@@ -6,6 +6,7 @@
 
 use super::app::{scroll, App, Page};
 use super::battery;
+use crate::overlay::Place;
 use crate::worker::{Command, DaemonState, Snapshot};
 use egui::{vec2, Align, Frame, Layout, Margin, RichText, Stroke};
 use openrazer_studio_core::i18n::Lang;
@@ -147,7 +148,7 @@ fn section(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
                 Section::Notifications => notifications(app, ui),
                 Section::Daemon => daemon(app, ui, snap),
                 Section::Maintenance => maintenance(app, ui, snap),
-                Section::Experimental => experimental(app, ui),
+                Section::Experimental => experimental(app, ui, snap),
                 Section::About => about(app, ui),
             }
         });
@@ -478,20 +479,32 @@ fn run_setup(app: &mut App, installed: &install::Installed, action: &str) {
     }
 }
 
-fn experimental(app: &mut App, ui: &mut egui::Ui) {
-    let mut on = app.settings.osd;
+fn experimental(app: &mut App, ui: &mut egui::Ui, snap: &Snapshot) {
+    let (mut on, mut place) = (app.settings.osd, app.settings.osd_place);
     let (standing, state) = if on { (Standing::On, t("On")) } else { (Standing::Off, t("Off")) };
     let (flipped, ()) = widgets::switched_group(ui, t("DPI and profile on screen"), standing, state, Some(&mut on), |g| {
-        g.intro(t("When a mouse's DPI button changes the DPI, a small hint at the bottom of the screen shows the new value for a moment; switching its onboard profile shows the profile's number."));
-        g.note(t("The mouse has to report the change by itself, and not every model does. The profile hint can be up to two seconds late."));
-        g.warning(t("Tried on the emulator only so far. Tell us in issue #60 whether it works with your mouse."));
+        g.intro(t("When a mouse's DPI button changes the DPI, a small hint over other windows shows the new value for a moment, and the onboard profile when that changes too. While a sensitivity clutch is held, its hint stays."));
+        g.row(t("Where on the screen"), t("On the display with the window in front."), |ui| {
+            widgets::select(ui, "osd-place", place.label(), 180.0, |ui| {
+                for choice in Place::ALL {
+                    if widgets::option(ui, choice == place, choice.label()).clicked() {
+                        place = choice;
+                    }
+                }
+            });
+        });
+        g.note(t("The mouse has to report the change by itself, and not every model does. A profile switch that keeps the DPI shows up to two seconds late. A game in exclusive fullscreen covers the hint; borderless does not."));
+        g.warning(t("Known to work with the Basilisk V3 and the Basilisk V3 X HyperSpeed. Tell us in issue #60 how it does with your mouse."));
         g.actions(|ui| {
             widgets::link_button(ui, t("Issue #60"), &format!("{REPOSITORY}/issues/60"));
         });
     });
-    if flipped {
-        app.settings.osd = on;
+    if flipped || place != app.settings.osd_place {
+        (app.settings.osd, app.settings.osd_place) = (on, place);
         app.save_settings();
+        if on {
+            super::osd::example(ui.ctx(), &app.settings, snap);
+        }
     }
 }
 

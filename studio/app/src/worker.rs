@@ -444,7 +444,7 @@ impl Worker {
             if profile_switched(&onboard, now.as_ref().and_then(Value::as_i64)) {
                 if let Some(profile) = now.as_ref().and_then(Value::as_i64) {
                     // Shown only while on-screen hints are on (issue #60).
-                    crate::ui::osd::profile_changed(&serial, profile);
+                    crate::ui::osd::profile_changed(&serial, profile, None);
                 }
                 self.read_buttons(&serial, &caps, None);
             }

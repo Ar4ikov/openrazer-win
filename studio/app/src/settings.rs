@@ -3,6 +3,7 @@
 //! the devices themselves.
 
 use crate::layout::Variant;
+use crate::overlay::Place;
 use openrazer_studio_core::i18n::Lang;
 use openrazer_studio_core::widgets::Look;
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,7 @@ pub struct Settings {
     /// Show a mouse's DPI and profile changes on screen for a moment
     /// (issue #60). An experiment, so off unless switched on.
     pub osd: bool,
+    pub osd_place: Place,
 }
 
 impl Default for Settings {
@@ -101,6 +103,7 @@ impl Default for Settings {
             low_battery_popup_seconds: 10,
             low_battery_system_notification: false,
             osd: false,
+            osd_place: Place::default(),
         }
     }
 }

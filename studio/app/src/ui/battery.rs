@@ -2,13 +2,16 @@
 //! comes up when one runs low. Both work with the window in the tray.
 
 use super::app::{short_name, title};
+use crate::overlay::{Card, Overlay, Place};
 use crate::settings::Settings;
 use crate::shell;
 use crate::worker::{Device, Snapshot};
-use egui::{vec2, Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
-use openrazer_studio_core::theme::{self, BORDER_HI, SURFACE, TEXT, TEXT_DIM};
+use egui::{vec2, Align, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
+use openrazer_studio_core::theme::{self, TEXT, TEXT_DIM};
 use openrazer_studio_core::{t, tf, widgets};
 use std::collections::{HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// How long the warning may stay on screen, in seconds.
@@ -120,7 +123,11 @@ pub struct LowBattery {
     /// Devices warned about since they were last charged.
     warned: HashSet<String>,
     waiting: VecDeque<Warning>,
-    showing: Option<(Warning, Instant)>,
+    /// Until when the warning on screen is there, if one is.
+    until: Option<Instant>,
+    /// Set when it is clicked.
+    closed: Arc<AtomicBool>,
+    overlay: Option<Overlay>,
 }
 
 impl LowBattery {
@@ -150,66 +157,53 @@ impl LowBattery {
         due
     }
 
-    /// The warning on screen, if there is one: a small window of its own over
-    /// everything else, until its time is up or it is clicked.
+    /// Keep the next warning that waits on screen, until its time is up or it is clicked.
     pub fn show(&mut self, ctx: &egui::Context, settings: &Settings) {
         let now = Instant::now();
-        if self.showing.as_ref().is_some_and(|(_, until)| now >= *until) {
-            self.showing = None;
+        if self.until.is_some_and(|until| now >= until) || self.closed.swap(false, Ordering::Relaxed) {
+            self.until = None;
         }
-        if self.showing.is_none() {
+        if self.until.is_none() {
+            let Some(warning) = self.waiting.pop_front() else { return };
             let seconds = f64::from(settings.low_battery_popup_seconds).clamp(*SECONDS.start(), *SECONDS.end());
-            self.showing = self.waiting.pop_front().map(|warning| (warning, now + Duration::from_secs_f64(seconds)));
+            let until = now + Duration::from_secs_f64(seconds);
+            self.until = Some(until);
+            let (closed, repaint) = (self.closed.clone(), ctx.clone());
+            let on_click = move || {
+                closed.store(true, Ordering::Relaxed);
+                repaint.request_repaint();
+            };
+            self.overlay.get_or_insert_with(|| Overlay::new(true)).show(ctx, card(warning, until, Some(Arc::new(on_click))));
         }
-        let Some((warning, until)) = self.showing.clone() else { return };
-        ctx.request_repaint_after(until - now);
-        if window(ctx, &warning) {
-            self.showing = None;
-            ctx.request_repaint();
+        if let Some(until) = self.until {
+            ctx.request_repaint_after(until.saturating_duration_since(now));
         }
     }
 }
 
-/// Draw the warning. True when it was clicked.
-fn window(ctx: &egui::Context, warning: &Warning) -> bool {
-    let size = vec2(330.0, 72.0);
-    let caption = tf("{}: low battery", &[&warning.name]);
-    let mut builder = egui::ViewportBuilder::default()
-        .with_title(&caption)
-        .with_decorations(false)
-        .with_always_on_top()
-        .with_resizable(false)
-        .with_taskbar(false)
-        .with_active(false)
-        .with_inner_size(size);
-    if let Some(at) = shell::above_taskbar(size, ctx.pixels_per_point()) {
-        builder = builder.with_position(at);
-    }
-    let mut clicked = false;
-    ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("low-battery"), builder, |ctx, _| {
-        shell::round_corners(&caption);
-        let frame = Frame::new().fill(SURFACE).stroke(Stroke::new(1.0_f32, BORDER_HI)).inner_margin(Margin { left: 22, right: 18, top: 0, bottom: 0 });
-        egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
-            let whole = ctx.screen_rect();
-            let colour = if warning.level < 20.0 { theme::DANGER } else { theme::WARN };
-            let bar = Rect::from_min_size(whole.min + vec2(8.0, 16.0), vec2(3.0, whole.height() - 32.0));
-            ui.painter().rect_filled(bar, CornerRadius::same(2), colour);
-            let response = ui.interact(whole, ui.id().with("close"), Sense::click());
-            clicked = response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t("Click to close")).clicked();
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = theme::GAP;
-                gauge(ui, warning.level, colour);
-                let width = ui.available_width();
-                ui.allocate_ui_with_layout(vec2(width, 40.0), Layout::top_down(Align::Min), |ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    let name = widgets::galley_fit(ui, &warning.name, theme::bold(14.0), TEXT, width);
-                    ui.label(name);
-                    ui.label(RichText::new(t("Low battery")).size(12.5).color(TEXT_DIM));
-                });
-            });
+/// The warning as a small card over everything else. It never takes the
+/// keyboard from what is in front.
+fn card(warning: Warning, until: Instant, on_click: Option<Arc<dyn Fn() + Send + Sync>>) -> Card {
+    let draw = move |ui: &mut egui::Ui| body(ui, &warning);
+    Card { size: vec2(330.0, 72.0), place: Place::Bottom, until, padding: Margin { left: 8, right: 18, top: 0, bottom: 0 }, draw: Arc::new(draw), on_click }
+}
+
+fn body(ui: &mut egui::Ui, warning: &Warning) {
+    let whole = ui.max_rect();
+    let colour = if warning.level < 20.0 { theme::DANGER } else { theme::WARN };
+    let bar = Rect::from_min_size(whole.min + vec2(0.0, 16.0), vec2(3.0, whole.height() - 32.0));
+    ui.painter().rect_filled(bar, CornerRadius::same(2), colour);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = theme::GAP;
+        gauge(ui, warning.level, colour);
+        let width = ui.available_width() - 14.0;
+        ui.allocate_ui_with_layout(vec2(width, 40.0), Layout::top_down(Align::Min), |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            let name = widgets::galley_fit(ui, &warning.name, theme::bold(14.0), TEXT, width);
+            ui.label(name);
+            ui.label(RichText::new(t("Low battery")).size(12.5).color(TEXT_DIM));
         });
     });
-    clicked
 }
 
 /// The level in large figures beside the battery itself.
@@ -289,6 +283,18 @@ mod tests {
         assert_eq!(icons[0].tooltip, "Viper Ultimate (Wireless): 55%");
         settings.tray_hidden.clear();
         assert_eq!(tray_icons(&settings, &snap)[2].charge, Charge::Offline);
+    }
+
+    /// Writes the warning as it looks, as `osd.rs` does its hints.
+    #[test]
+    #[ignore]
+    fn pictures() {
+        let dir = std::path::PathBuf::from(std::env::var_os("OPENRAZER_SHOTS").expect("OPENRAZER_SHOTS"));
+        let mut canvas = crate::offscreen::Canvas::new(crate::offscreen::studio_fonts());
+        for (name, level) in [("Viper Ultimate (Wireless)", 12.0), ("A headset whose name goes on and on and on", 25.0)] {
+            let card = card(Warning { name: name.into(), level }, Instant::now(), None);
+            crate::overlay::picture(&mut canvas, &card, 2.0).save(&dir.join(format!("battery-{level}.png")));
+        }
     }
 
     #[test]
