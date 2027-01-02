@@ -191,12 +191,17 @@ bindings apply to the side buttons of every mouse.
 The bindings, a keyboard's macro keys' as well, belong to the profile in use: switching profiles
 switches them, and a new profile starts with none.
 
-The **Basilisk V3** and the **Viper Ultimate** keep their buttons in their own memory, so on them
-the *Buttons* tab also shows the profiles stored on the mouse (the Viper Ultimate has just the one), what every button does on the normal and the Hypershift layer,
+The **Basilisk V3**, the **Viper Ultimate** and the **Viper V4 Pro** keep their buttons in their own memory, so on them
+the *Buttons* tab also shows the profiles stored on the mouse (the Viper Ultimate and Viper V4 Pro have just the one), what every button does on the normal and the Hypershift layer,
 and the macros Synapse saved there. A button changed here is written into the mouse and works on
 any computer with nothing running; a profile's buttons can be backed up to a file and restored.
 On the Viper Ultimate this is the only way to tell its right-hand side buttons from the left-hand
 ones.
+
+On the **Viper V4 Pro**, *Performance* also has the sensor's rotation, lift-off and landing
+distances and its dynamic sensitivity (classic, natural or jump); on its wireless receiver,
+what each of the three indicator LEDs shows and the radio link quality. DPI can be set one at a
+time on it, not only in steps of 50.
 
 Other mice may have the same memory. `openrazer-win buttons` reads what one keeps there, and
 never writes, so that support for it can be checked before anything is changed on it.

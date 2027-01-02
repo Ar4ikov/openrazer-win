@@ -21,6 +21,7 @@ from ..devices.recipes import (
     uses_builder,
 )
 from ..protocol import buttons
+from ..protocol import dongle
 from ..protocol import macros as macros_protocol
 from ..protocol import scroll, sensor
 from ..protocol.report import RazerReport, RazerReportError, Status
@@ -154,19 +155,49 @@ ONBOARD_BUTTON_PIDS = frozenset({
     0x0099,  # Basilisk V3
     0x007A,  # Viper Ultimate, on the cable
     0x007B,  # Viper Ultimate, on its receiver
+    0x00E5,  # Viper V4 Pro, on the cable
+    0x00E6,  # Viper V4 Pro, on its receiver
 })
 
-#: Product ids whose sensor settings (rotation, lift-off distances) have been seen
-#: in a capture of Synapse.  Not in upstream either, so nothing else is offered
-#: them until someone checks.
+#: Product ids whose sensor settings (rotation, lift-off distances) have been
+#: seen in a capture of Synapse.  Not in upstream either, so nothing else is
+#: offered them until someone checks.
 SENSOR_PIDS = frozenset({
     0x00E2,  # Basilisk V4 Pro, on the cable
     0x00E3,  # Basilisk V4 Pro, on its receiver
+    0x00E5,  # Viper V4 Pro, on the cable
+    0x00E6,  # Viper V4 Pro, on its receiver
 })
 
 #: Product ids whose wheel takes the strength of its acceleration and Smart-Reel
 #: and a choice of modes for its mode button, as Synapse sets them (issue #41).
-SCROLL_WHEEL_PIDS = SENSOR_PIDS
+SCROLL_WHEEL_PIDS = frozenset({
+    0x00E2,  # Basilisk V4 Pro, on the cable
+    0x00E3,  # Basilisk V4 Pro, on its receiver
+})
+
+#: Product ids with dynamic sensitivity (off, or classic, natural and jump),
+#: checked on a Viper V4 Pro on firmware 1.3 (rztray's protocol notes).
+DYNAMIC_SENSITIVITY_PIDS = frozenset({
+    0x00E5,  # Viper V4 Pro, on the cable
+    0x00E6,  # Viper V4 Pro, on its receiver
+})
+
+#: Product ids whose DPI can be set one at a time, not only in steps of 50.
+FINE_DPI_PIDS = DYNAMIC_SENSITIVITY_PIDS
+
+#: Receiver ids with the HyperSpeed Gen-2 dongle's three indicator LEDs:
+#: upstream's 07/95 read and 07/15 write for the DeathAdder V4 Pro, and the
+#: same commands checked on a Viper V4 Pro's dongle by rztray.
+DONGLE_LED_PIDS = frozenset({
+    0x00BF,  # DeathAdder V4 Pro, on its receiver
+    0x00E6,  # Viper V4 Pro, on its receiver
+})
+
+#: Receiver ids whose link quality (07/96) has been read: the Viper V4 Pro's.
+LINK_QUALITY_PIDS = frozenset({
+    0x00E6,  # Viper V4 Pro, on its receiver
+})
 
 #: Metadata block of an onboard profile: 250 bytes, read 75 at a time, with the
 #: profile's name as ASCII from 0x10 to 0x73.
@@ -200,6 +231,7 @@ class RazerDevice:
         self.recipes = recipes or get_recipes()
         self._lock = threading.RLock()
         self._single_profile = False  # set once the mouse is seen to keep no profile list
+        self._only_listed_profile = None  # the one profile when the mouse lists just one
         self._cutoff_unreadable = False  # set once distances written did not read back
         self._serial: Optional[str] = None
         self._firmware: Optional[str] = None
@@ -899,8 +931,39 @@ class RazerDevice:
         """What the sensor settings may be, lowest and highest; None without any."""
         if self.info.pid not in SENSOR_PIDS:
             return None
-        return {'rotation': list(sensor.ROTATION_RANGE), 'distance': list(sensor.DISTANCE_RANGE),
-                'lift_off': list(sensor.LIFT_OFF_RANGE), 'landing': list(sensor.LANDING_RANGE)}
+        ranges = {'rotation': list(sensor.ROTATION_RANGE), 'distance': list(sensor.DISTANCE_RANGE),
+                  'lift_off': list(sensor.LIFT_OFF_RANGE), 'landing': list(sensor.LANDING_RANGE)}
+        if self.info.pid in DYNAMIC_SENSITIVITY_PIDS:
+            ranges['dynamic_sensitivity'] = list(sensor.DYNAMIC_CHOICES)
+        return ranges
+
+    def _read_dynamic(self) -> Optional[str]:
+        on = sensor.read_dynamic_state(
+            self._sensor(sensor.DYNAMIC_STATE | 0x80, bytes((sensor.VARSTORE,))))
+        if not on:
+            return 'off'
+        return sensor.read_dynamic_mode(
+            self._sensor(sensor.DYNAMIC_MODE | 0x80, bytes((sensor.VARSTORE,))))
+
+    def get_dynamic_sensitivity(self) -> Optional[str]:
+        """The dynamic sensitivity curve: off, classic, natural or jump."""
+        if self.info.pid not in DYNAMIC_SENSITIVITY_PIDS:
+            raise NotSupported('{0} has no known dynamic sensitivity'.format(self.name))
+        return self._read_dynamic()
+
+    def set_dynamic_sensitivity(self, mode: str) -> None:
+        """Choose off, classic, natural or jump; a custom curve cannot be set here."""
+        if self.info.pid not in DYNAMIC_SENSITIVITY_PIDS:
+            raise NotSupported('{0} has no known dynamic sensitivity'.format(self.name))
+        steps = sensor.dynamic_steps(mode)
+        mode = str(mode)
+        with self._lock:
+            self._sensor_steps(steps)
+            found = self._read_dynamic()
+            if found != mode:
+                raise DeviceError('{0} did not take dynamic sensitivity {1} (it says {2})'.format(
+                    self.name, mode, found))
+        self.persistence.set_device_value(self.serial, 'sensor_dynamic', str(mode))
 
     def get_sensor(self) -> dict:
         """How the sensor is set.
@@ -909,6 +972,7 @@ class RazerDevice:
         ``landing`` are the distances at which tracking stops and starts
         again; with it off, ``distance`` is the one for both.  What does not
         apply is None, and so is a distance the mouse has no such level for.
+        Mice with dynamic sensitivity also say which curve it is on.
         """
         with self._lock:
             rotation = sensor.read_rotation(
@@ -917,11 +981,15 @@ class RazerDevice:
             mode, value = sensor.read_lift(self._sensor(sensor.LIFT | 0x80, sensor.HEADER))
             asymmetric = on and mode == sensor.MODE_ASYMMETRIC
             distances = self._read_cutoff() if asymmetric else None
+            dynamic = (self._read_dynamic()
+                       if self.info.pid in DYNAMIC_SENSITIVITY_PIDS else None)
         found = {'rotation': rotation, 'asymmetric': asymmetric,
                  'lift_off': distances[0] if distances else None,
                  'landing': distances[1] if distances else None, 'distance': None}
         if mode == sensor.MODE_SYMMETRIC and value + 1 <= sensor.DISTANCE_RANGE[1]:
             found['distance'] = value + 1
+        if self.info.pid in DYNAMIC_SENSITIVITY_PIDS:
+            found['dynamic_sensitivity'] = dynamic
         return found
 
     def _read_cutoff(self):
@@ -968,21 +1036,61 @@ class RazerDevice:
         """Give the sensor back what was last set here, if it is not what it has."""
         rotation = self.persistence.get_device_value(self.serial, 'sensor_rotation', None)
         cutoff = self.persistence.get_device_value(self.serial, 'sensor_cutoff', None)
-        if self.info.pid not in SENSOR_PIDS or rotation is None and not cutoff:
+        dynamic = self.persistence.get_device_value(self.serial, 'sensor_dynamic', None)
+        if (self.info.pid not in SENSOR_PIDS
+                or rotation is None and not cutoff and dynamic is None):
             return
         try:
             found = self.get_sensor()
             if rotation is not None and found['rotation'] != rotation:
                 self._sensor(sensor.ROTATION, sensor.rotation_args(rotation))
-            if not cutoff:
-                return
-            if len(cutoff) == 1:
-                if found['asymmetric'] or found['distance'] != cutoff[0]:
-                    self._sensor_steps(sensor.distance_steps(cutoff[0]))
-            elif [found['lift_off'], found['landing']] != list(cutoff):
-                self._sensor_steps(sensor.cutoff_steps(*cutoff[:2]))
+            if cutoff:
+                if len(cutoff) == 1:
+                    if found['asymmetric'] or found['distance'] != cutoff[0]:
+                        self._sensor_steps(sensor.distance_steps(cutoff[0]))
+                elif [found['lift_off'], found['landing']] != list(cutoff):
+                    self._sensor_steps(sensor.cutoff_steps(*cutoff[:2]))
+            if (dynamic is not None and self.info.pid in DYNAMIC_SENSITIVITY_PIDS
+                    and found.get('dynamic_sensitivity') != dynamic):
+                self._sensor_steps(sensor.dynamic_steps(dynamic))
         except (NotSupported, DeviceError, ValueError, TypeError):
             logger.debug('could not restore the sensor of %s', self.name, exc_info=True)
+
+    # -- mouse: the receiver -----------------------------------------------
+    def _require_dongle_leds(self) -> None:
+        if (self.info.pid not in DONGLE_LED_PIDS
+                or not self.supports('read:hyperpolling_wireless_dongle_multi_indicator_led_modes')):
+            raise NotSupported('{0} has no receiver with three indicator LEDs'.format(self.name))
+
+    def get_hyperpolling_wireless_dongle_multi_indicator_led_modes(self) -> list:
+        """What each of the receiver's three LEDs shows: 0 off, 1 battery,
+        2 link quality, 3 polling rate, 4 DPI stage."""
+        self._require_dongle_leds()
+        env = self.run('read:hyperpolling_wireless_dongle_multi_indicator_led_modes',
+                       require_response=True)
+        return [int(env.out[0]), int(env.out[1]), int(env.out[2])]
+
+    def set_hyperpolling_wireless_dongle_multi_indicator_led_modes(
+            self, mode1: int, mode2: int, mode3: int) -> None:
+        self._require_dongle_leds()
+        modes = []
+        for mode in (mode1, mode2, mode3):
+            if type(mode) is not int or not 0 <= mode <= 4:
+                raise ValueError('a dongle LED mode is 0 to 4, got {0!r}'.format(mode))
+            modes.append(mode)
+        with self._lock:
+            self.run('write:hyperpolling_wireless_dongle_multi_indicator_led_modes',
+                     bytes(modes))
+            found = self.get_hyperpolling_wireless_dongle_multi_indicator_led_modes()
+            if found != modes:
+                raise DeviceError('{0} did not take dongle LED modes {1} (it says {2})'.format(
+                    self.name, modes, found))
+
+    def get_dongle_link_quality(self) -> int:
+        """The receiver's radio link, 1 red to 4 green."""
+        if self.info.pid not in LINK_QUALITY_PIDS:
+            raise NotSupported('{0} has no known link quality reading'.format(self.name))
+        return int(self._send_own(dongle.link_quality_request())[0])
 
     # -- mouse: onboard button memory --------------------------------------
     def _own_txid(self) -> int:
@@ -1054,6 +1162,11 @@ class RazerDevice:
                 found['profiles'] = [p for p in inventory[1:] if p]
             active = read('active profile', 0x05, 0x84, 0x00)
             found['active'] = active[0] if active is not None else None
+            if active is None and len(found['profiles']) == 1:
+                # One listed profile is always the one in use, as get_onboard_profiles says.
+                found['active'] = found['profiles'][0]
+                found['errors'] = [e for e in found['errors']
+                                   if not e.startswith('active profile:')]
             # A mouse with no profile list keeps the bindings in use as profile 0.
             profile = found['active'] or (1 if found['profiles'] else 0)
             listed = read('buttons', 0x02, 0x84, 0x50)
@@ -1110,13 +1223,17 @@ class RazerDevice:
             inventory = b''
         if not any(inventory[1:]):
             self._single_profile = True
+            self._only_listed_profile = None
             return None
         self._single_profile = False
+        listed = [p for p in inventory[1:] if p]
+        self._only_listed_profile = listed[0] if len(listed) == 1 else None
         return inventory
 
     def get_active_onboard_profile(self) -> Optional[int]:
         """The profile the mouse is on -- one read, cheap enough to poll for the
-        profile button.  ``None`` on firmware that cannot tell."""
+        profile button.  ``None`` on firmware that cannot tell; a mouse that
+        lists only one profile is always on it, even when it cannot say so."""
         if self._single_profile:
             return 0  # agrees with get_onboard_profiles, so nothing looks switched
         try:
@@ -1124,7 +1241,7 @@ class RazerDevice:
         except DeviceError as error:
             if error.status not in (Status.FAILURE, Status.NOT_SUPPORTED):
                 raise  # busy or timed out: say so rather than guess
-            return None
+            return self._only_listed_profile
 
     def set_active_onboard_profile(self, profile: int) -> None:
         """Switch the mouse to one of its stored profiles, as its profile button does.
@@ -1136,7 +1253,10 @@ class RazerDevice:
             raise ValueError('profile must be a number, got {0!r}'.format(profile))
         with self._lock:
             inventory = self._onboard(0x05, 0x81, 0x00)
-            if profile not in [p for p in inventory[1:] if p]:
+            listed = [p for p in inventory[1:] if p]
+            if len(listed) == 1:
+                self._only_listed_profile = listed[0]
+            if profile not in listed:
                 raise ValueError('{0} has no profile {1}'.format(self.name, profile))
             self._onboard(0x05, 0x04, 0x01, bytes((profile,)))
             now = self.get_active_onboard_profile()
@@ -1344,6 +1464,13 @@ class RazerDevice:
             'scroll_wheel': ({'levels': list(scroll.LEVEL_RANGE)}
                              if self.info.pid in SCROLL_WHEEL_PIDS else None),
             'sensor': self._sensor_ranges(),
+            'dpi_step': 1 if self.info.pid in FINE_DPI_PIDS else 50,
+            'dongle_leds': ({'count': 3, 'modes': list(dongle.LED_CHOICES)}
+                            if self.info.pid in DONGLE_LED_PIDS
+                            and self.supports('read:hyperpolling_wireless_dongle_multi_indicator_led_modes')
+                            else None),
+            'link_quality': (list(dongle.LINK_QUALITY_RANGE)
+                             if self.info.pid in LINK_QUALITY_PIDS else None),
             'custom_frame': self._feature('write:matrix_custom_frame', 'set_key_row'),
             'onboard_buttons': self.info.pid in ONBOARD_BUTTON_PIDS,
             'software_effects': self._software_effects_possible(),

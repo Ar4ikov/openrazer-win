@@ -74,27 +74,88 @@ impl AudioEdit {
     }
 }
 
+/// A mouse's dynamic sensitivity curve. `Custom` is only ever read back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DynamicSensitivity {
+    #[default]
+    Off,
+    Classic,
+    Natural,
+    Jump,
+    Custom,
+}
+
+impl DynamicSensitivity {
+    pub fn read(value: &Value) -> Self {
+        match value.as_str() {
+            Some("classic") => DynamicSensitivity::Classic,
+            Some("natural") => DynamicSensitivity::Natural,
+            Some("jump") => DynamicSensitivity::Jump,
+            Some("custom") => DynamicSensitivity::Custom,
+            _ => DynamicSensitivity::Off,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            DynamicSensitivity::Off => "off",
+            DynamicSensitivity::Classic => "classic",
+            DynamicSensitivity::Natural => "natural",
+            DynamicSensitivity::Jump => "jump",
+            DynamicSensitivity::Custom => "custom",
+        }
+    }
+}
+
 /// A mouse's sensor: its rotation, and one lift-off distance or two.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SensorEdit {
     pub rotation: i64,
+    /// The last angle chosen, kept while the rotation switch is off.
+    pub last_rotation: i64,
+    pub rotation_on: bool,
     pub asymmetric: bool,
     pub lift_off: i64,
     pub landing: i64,
     pub distance: i64,
+    pub dynamic: DynamicSensitivity,
 }
 
 impl SensorEdit {
     /// What does not apply now starts where Synapse starts it.
     fn read(sensor: &Value) -> SensorEdit {
         let at = |key: &str, default: i64| sensor[key].as_i64().unwrap_or(default);
+        let rotation = at("rotation", 0);
         SensorEdit {
-            rotation: at("rotation", 0),
+            rotation,
+            last_rotation: rotation,
+            rotation_on: rotation != 0,
             asymmetric: sensor["asymmetric"] == true,
             lift_off: at("lift_off", 13),
             landing: at("landing", 12),
             // None picked, when the mouse has some other: 0 is no choice.
             distance: at("distance", 0),
+            dynamic: DynamicSensitivity::read(&sensor["dynamic_sensitivity"]),
+        }
+    }
+
+    pub fn set_rotation_on(&mut self, on: bool) {
+        if on {
+            self.rotation_on = true;
+            self.rotation = self.last_rotation;
+        } else {
+            if self.rotation != 0 {
+                self.last_rotation = self.rotation;
+            }
+            self.rotation_on = false;
+            self.rotation = 0;
+        }
+    }
+
+    pub fn set_rotation(&mut self, degrees: i64) {
+        self.rotation = degrees;
+        if degrees != 0 {
+            self.last_rotation = degrees;
         }
     }
 
@@ -107,6 +168,19 @@ impl SensorEdit {
     pub fn set_landing(&mut self, landing: i64) {
         self.landing = landing;
         self.lift_off = self.lift_off.max(landing + 1);
+    }
+}
+
+/// A wireless receiver's three indicator LED modes, by code.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DongleEdit {
+    pub leds: [i64; 3],
+}
+
+impl DongleEdit {
+    fn read(leds: &Value) -> DongleEdit {
+        let at = |i: usize| leds[i].as_i64().unwrap_or(0);
+        DongleEdit { leds: [at(0), at(1), at(2)] }
     }
 }
 
@@ -154,6 +228,7 @@ pub struct DeviceEdit {
     pub smart_reel: Option<bool>,
     pub wheel: Option<WheelEdit>,
     pub sensor: Option<SensorEdit>,
+    pub dongle: Option<DongleEdit>,
     pub keyswitch: Option<String>,
     pub idle_minutes: Option<f32>,
     pub low_battery: Option<f32>,
@@ -193,6 +268,7 @@ impl DeviceEdit {
             self.smart_reel = self.smart_reel.or(detail.smart_reel);
             self.wheel = self.wheel.or(detail.scroll_wheel.as_ref().map(WheelEdit::read));
             self.sensor = self.sensor.or(detail.sensor.as_ref().map(SensorEdit::read));
+            self.dongle = self.dongle.or(detail.dongle_leds.as_ref().map(DongleEdit::read));
             self.keyswitch = self.keyswitch.take().or_else(|| detail.keyswitch.clone());
             self.idle_minutes = self.idle_minutes.or(detail.idle_time.map(|s| s as f32 / 60.0));
             self.low_battery = self.low_battery.or(detail.low_battery.map(|v| v as f32));
@@ -282,7 +358,15 @@ impl DeviceEdit {
         self.scroll_acceleration = detail.scroll_acceleration.or(self.scroll_acceleration);
         self.smart_reel = detail.smart_reel.or(self.smart_reel);
         self.wheel = detail.scroll_wheel.as_ref().map(WheelEdit::read).or(self.wheel);
-        self.sensor = detail.sensor.as_ref().map(SensorEdit::read).or(self.sensor);
+        let remembered_rotation = self.sensor.map_or(0, |s| s.last_rotation);
+        self.sensor = detail.sensor.as_ref().map(|sensor| {
+            let mut fresh = SensorEdit::read(sensor);
+            if fresh.rotation == 0 {
+                fresh.last_rotation = remembered_rotation;
+            }
+            fresh
+        }).or(self.sensor);
+        self.dongle = detail.dongle_leds.as_ref().map(DongleEdit::read).or(self.dongle);
         self.keyswitch = detail.keyswitch.clone().or(self.keyswitch.take());
         self.idle_minutes = detail.idle_time.map(|s| s as f32 / 60.0).or(self.idle_minutes);
         self.low_battery = detail.low_battery.map(|v| v as f32).or(self.low_battery);
@@ -348,6 +432,30 @@ mod tests {
         // With one distance for both, the two are where Synapse starts them.
         let one = SensorEdit::read(&json!({ "rotation": 0, "asymmetric": false, "lift_off": null, "landing": null, "distance": 2 }));
         assert_eq!((one.lift_off, one.landing, one.distance), (13, 12, 2));
+        assert!(!one.rotation_on);
+    }
+
+    #[test]
+    fn the_rotation_switch_is_off_at_zero_and_remembers_the_angle() {
+        let mut sensor = SensorEdit::read(&json!({ "rotation": -24, "asymmetric": false, "distance": 2 }));
+        assert!(sensor.rotation_on);
+        assert_eq!((sensor.rotation, sensor.last_rotation), (-24, -24));
+        sensor.set_rotation_on(false);
+        assert_eq!((sensor.rotation_on, sensor.rotation, sensor.last_rotation), (false, 0, -24));
+        sensor.set_rotation_on(true);
+        assert_eq!((sensor.rotation_on, sensor.rotation, sensor.last_rotation), (true, -24, -24));
+        sensor.set_rotation(12);
+        assert_eq!((sensor.rotation, sensor.last_rotation), (12, 12));
+    }
+
+    #[test]
+    fn a_sensor_reads_its_dynamic_sensitivity_and_the_receiver_its_leds() {
+        let sensor = SensorEdit::read(&json!({ "rotation": 0, "asymmetric": false, "distance": 2, "dynamic_sensitivity": "jump" }));
+        assert_eq!(sensor.dynamic, DynamicSensitivity::Jump);
+        assert_eq!(sensor.dynamic.name(), "jump");
+        assert_eq!(DynamicSensitivity::read(&Value::Null), DynamicSensitivity::Off);
+        let dongle = DongleEdit::read(&json!([2, 1, 3]));
+        assert_eq!(dongle.leds, [2, 1, 3]);
     }
 
     #[test]

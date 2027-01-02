@@ -206,8 +206,6 @@ def test_the_newer_scroll_mode_and_profile_reports():
 #: HyperPolling dongles' indicator LEDs.
 UNPORTED_BUILDERS = {
     'razer_chroma_misc_get_hyperpolling_wireless_dongle_indicator_led_mode',
-    'razer_chroma_misc_get_hyperpolling_wireless_dongle_multi_indicator_led_modes',
-    'razer_chroma_misc_set_hyperpolling_wireless_dongle_multi_indicator_led_modes',
 }
 
 

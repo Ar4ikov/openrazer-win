@@ -15,10 +15,18 @@ from openrazer_win.protocol import sensor
 from .conftest import MOUSE_PID, make_device
 
 WIRED, RECEIVER = 0x00E2, 0x00E3
+VIPER_WIRED, VIPER_RECEIVER = 0x00E5, 0x00E6
 
 
 @pytest.fixture(params=(WIRED, RECEIVER), ids=['wired', 'receiver'])
 def mouse(request, persistence):
+    device, fake = make_device(request.param, persistence)
+    yield device, fake
+    device.close()
+
+
+@pytest.fixture(params=(VIPER_WIRED, VIPER_RECEIVER), ids=['wired', 'receiver'])
+def viper(request, persistence):
     device, fake = make_device(request.param, persistence)
     yield device, fake
     device.close()
@@ -125,6 +133,95 @@ def test_the_daemon_gives_the_sensor_back(persistence):
         assert device.get_sensor()['rotation'] == 10
         assert device.get_sensor()['lift_off'] == 20
         # What it already has is not written again.
+        fake.state.sent.clear()
+        device.restore_sensor()
+        assert sent(fake) == []
+    finally:
+        service.stop()
+
+
+def test_a_viper_v4_pro_has_the_same_sensor_settings(viper):
+    device, fake = viper
+    assert device.capabilities()['sensor']['rotation'] == [-44, 44]
+    assert device.capabilities()['dpi_step'] == 1
+    device.set_sensor_rotation(-24)
+    device.set_asymmetric_cutoff(24, 3)
+    found = device.get_sensor()
+    assert (found['rotation'], found['lift_off'], found['landing']) == (-24, 24, 3)
+    assert sent(fake) == [(0x14, 3, bytes.fromhex('0101e8')),
+                          (0x03, 3, bytes.fromhex('000401')),
+                          (0x0B, 4, bytes.fromhex('00040400')),
+                          (0x05, 10, bytes.fromhex('00041702000000000000'))]
+
+
+def test_the_basilisk_has_no_dynamic_sensitivity(mouse):
+    device, fake = mouse
+    assert 'dynamic_sensitivity' not in device.capabilities()['sensor']
+    assert device.capabilities()['dpi_step'] == 50
+    assert 'dynamic_sensitivity' not in device.get_sensor()
+    fake.state.sent.clear()
+    with pytest.raises(NotSupported):
+        device.set_dynamic_sensitivity('classic')
+    assert sent(fake, writes_only=False) == []
+
+
+def test_dynamic_sensitivity_is_what_synapse_sends(viper):
+    device, fake = viper
+    assert device.capabilities()['sensor']['dynamic_sensitivity'] == [
+        'off', 'classic', 'natural', 'jump']
+    assert device.get_sensor()['dynamic_sensitivity'] == 'off'
+    assert sent(fake) == []
+    device.set_dynamic_sensitivity('classic')
+    assert sent(fake) == [(0x10, 2, bytes.fromhex('0101')),
+                          (0x11, 2, bytes.fromhex('0100'))]
+    assert device.get_sensor()['dynamic_sensitivity'] == 'classic'
+    fake.state.sent.clear()
+    device.set_dynamic_sensitivity('natural')
+    assert sent(fake) == [(0x10, 2, bytes.fromhex('0101')),
+                          (0x11, 2, bytes.fromhex('0101'))]
+    fake.state.sent.clear()
+    device.set_dynamic_sensitivity('jump')
+    assert sent(fake) == [(0x10, 2, bytes.fromhex('0101')),
+                          (0x11, 2, bytes.fromhex('0102'))]
+    assert device.get_dynamic_sensitivity() == 'jump'
+    fake.state.sent.clear()
+    device.set_dynamic_sensitivity('off')
+    assert sent(fake) == [(0x10, 2, bytes.fromhex('0100'))]
+    assert device.get_sensor()['dynamic_sensitivity'] == 'off'
+
+
+def test_a_custom_curve_is_read_but_not_set(viper):
+    device, fake = viper
+    fake.state.sensor_dynamic_state, fake.state.sensor_dynamic_mode = 1, 3
+    assert device.get_sensor()['dynamic_sensitivity'] == 'custom'
+    for mode in ('custom', 'turbo', None):
+        with pytest.raises(ValueError):
+            device.set_dynamic_sensitivity(mode)
+    assert sent(fake) == []
+
+
+def test_dynamic_sensitivity_that_does_not_read_back_is_an_error(viper):
+    device, fake = viper
+    fake.state.ignore_dynamic = True
+    with pytest.raises(DeviceError):
+        device.set_dynamic_sensitivity('jump')
+
+
+def test_the_daemon_restores_dynamic_sensitivity(persistence):
+    fake = FakeRazerDevice(VIPER_RECEIVER, 'Razer Viper V4 Pro (Wireless)')
+    service = DaemonService(backend=FakeHidBackend([fake]), persistence=persistence,
+                            enable_effects=False)
+    service.start()
+    try:
+        serial = service.rpc_list_devices()[0]['serial']
+        assert 'set_dynamic_sensitivity' in DEVICE_METHODS
+        service.rpc_call(serial, 'set_dynamic_sensitivity', ['natural'])
+        # Put back to off since, say.
+        fake.state.sensor_dynamic_state, fake.state.sensor_dynamic_mode = 0, 0
+        fake.state.sent.clear()
+        device = service.manager.devices[0]
+        device.restore_sensor()
+        assert device.get_dynamic_sensitivity() == 'natural'
         fake.state.sent.clear()
         device.restore_sensor()
         assert sent(fake) == []

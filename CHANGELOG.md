@@ -22,6 +22,18 @@ uses [semantic versioning](https://semver.org/).
 - A supported mouse connected through the first pairing slot of a Mouse Dock Pro
   now appears as a separate device marked **(Docked)**. It disappears when the
   dock loses the wireless link and returns when the mouse reconnects (issue #79).
+- **Viper V4 Pro: sensor settings, dynamic sensitivity and receiver lights.** On
+  Studio's *Performance* tab it now has the sensor's rotation (with a switch
+  to turn it off), lift-off and landing distances and its dynamic sensitivity
+  (classic, natural or jump); DPI
+  can be set one at a time rather than only in steps of 50; its eight buttons
+  and single onboard profile appear on the *Buttons* tab; and its wireless
+  receiver shows what each of the three indicator LEDs displays and the radio
+  link quality. The receiver LED commands are upstream's (already used for the
+  DeathAdder V4 Pro), extended to the Viper V4 Pro by a local upstream patch;
+  the sensor and dynamic sensitivity commands are from rztray's protocol notes,
+  checked on a Viper V4 Pro. Tested on the emulator and with read-only register
+  probes on the mouse.
 
 ## [1.8.0] - 2026-12-10
 
