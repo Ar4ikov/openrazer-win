@@ -434,17 +434,29 @@ class ReportChannel:
                 self._close()
                 raise
 
-    def exchange(self, report: bytes, accept, timeout: Optional[float] = None) -> Optional[bytes]:
+    #: As many reports left over from before as are looked through at a time.
+    _STALE = 64
+
+    def exchange(self, report: bytes, accept, timeout: Optional[float] = None,
+                 stale=None) -> Optional[bytes]:
         """Send `report` and return the first input report `accept` takes.
 
         ``None`` if none came in time.  Windows keeps input reports for every
         handle on a collection, so what Synapse asks for arrives here too, and
         anything left over from an earlier request is still queued: both are
         passed over rather than taken for the answer.
+
+        `stale`: for a device whose replies cannot be told from older ones.  It
+        is shown every report already waiting, and none of those is the answer.
         """
         with self._lock:
             try:
                 self._open()
+                for _ in range(self._STALE if stale is not None else 0):
+                    waiting = self._reader.read(0)
+                    if waiting is None:
+                        break
+                    stale(waiting)
                 self._put(report)
                 deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
                 while True:

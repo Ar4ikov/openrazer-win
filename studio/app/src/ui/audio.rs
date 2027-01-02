@@ -21,6 +21,7 @@ fn preset_label(preset: &str) -> &'static str {
         "game" => t("Game"),
         "music" => t("Music"),
         "movie" => t("Movie"),
+        "esports" => t("Esports"),
         "custom" => t("Custom"),
         _ => "—",
     }
@@ -179,7 +180,23 @@ fn equalizer(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value) {
         g.custom(|ui| {
             ui.add_enabled_ui(enabled, |ui| {
                 widgets::stacked(ui, t("Preset"), |ui| {
-                    if widgets::segmented(ui, &options, &mut edit.audio.preset) {
+                    // Side by side, six names are cut short in this column, and
+                    // so are five with Esports among them (the BlackShark V3
+                    // and V3 Pro): those are a list to open.
+                    let chosen = if options.len() > 5 || presets.iter().any(|p| p == "esports") {
+                        let mut picked = None;
+                        widgets::select(ui, ("eq-preset", &serial), preset_label(&edit.audio.preset), ui.available_width().min(240.0), |ui| {
+                            for (preset, label) in &options {
+                                if widgets::option(ui, *preset == edit.audio.preset, label).clicked() {
+                                    picked = Some(preset.clone());
+                                }
+                            }
+                        });
+                        picked.map(|preset| edit.audio.preset = preset).is_some()
+                    } else {
+                        widgets::segmented(ui, &options, &mut edit.audio.preset)
+                    };
+                    if chosen {
                         send.push(call(&serial, "set_equalizer_preset", json!(edit.audio.preset)));
                     }
                 });
@@ -226,9 +243,12 @@ fn equalizer(app: &mut App, ui: &mut egui::Ui, device: &Device, caps: &Value) {
     }
 }
 
-/// The light on the USB receiver, which answers with the headset off too.
+/// The light on the USB receiver, which mostly answers with the headset off too.
 fn receiver(app: &mut App, ui: &mut egui::Ui, device: &Device, audio: &Value, leds: &[String]) {
-    if leds.is_empty() {
+    // The BlackShark V3 Pro keeps the setting in the headset: with that off
+    // there is nothing to show, and a choice would go nowhere.
+    let unknown = audio["connected"] != true && !audio["dongle_led"].is_string();
+    if leds.is_empty() || unknown {
         return;
     }
     let serial = device.serial.clone();

@@ -12,11 +12,14 @@ from ..devices.recipes import RecipeTable, get_recipes
 from ..hid import get_backend
 from ..hid.base import HidError
 from .. import usbfilter
-from ..protocol import barracuda, blackshark, blackshark_v2pro, blackshark_v3x, mouse_dock, razer_ble
+from ..protocol import (
+    barracuda, blackshark, blackshark_v2pro, blackshark_v3, blackshark_v3x, mouse_dock, razer_ble,
+)
 from ..protocol.report import RazerReportError, Status, VENDOR_ID
 from .barracuda import BarracudaDevice
 from .blackshark import BlackSharkDevice
 from .blackshark_v2pro import BlackSharkV2ProDevice
+from .blackshark_v3 import BlackSharkV3Device
 from .blackshark_v3x import BlackSharkV3XDevice
 from .deathadder35g import DeathAdder35GDevice
 from .device import RazerDevice
@@ -379,6 +382,8 @@ class DeviceManager:
             return self._build_blackshark(meta, infos)
         if meta.pid in blackshark_v2pro.PRODUCT_IDS:
             return self._build_blackshark_v2pro(meta, infos)
+        if meta.pid in blackshark_v3.PRODUCT_IDS:
+            return self._build_blackshark_v3(meta, infos)
         if meta.pid in blackshark_v3x.PRODUCT_IDS:
             return self._build_blackshark_v3x(meta, infos)
         if meta.pid in barracuda.PRODUCT_IDS:
@@ -430,6 +435,16 @@ class DeviceManager:
             return None
         return BlackSharkV2ProDevice(
             meta, ReportChannel(self.backend, control, interrupt=True), self.persistence)
+
+    def _build_blackshark_v3(self, meta: DeviceInfo,
+                             infos: list) -> Optional[BlackSharkV3Device]:
+        """The BlackShark V3 family, whose requests go the V2 HyperSpeed's way."""
+        control = select_blackshark_interface(infos)
+        if control is None:
+            logger.warning('%s is attached but exposes no 64-byte vendor report: %s',
+                           meta.name, '; '.join(info.describe() for info in infos))
+            return None
+        return BlackSharkV3Device(meta, ReportChannel(self.backend, control), self.persistence)
 
     def _build_blackshark_v3x(self, meta: DeviceInfo,
                               infos: list) -> Optional[BlackSharkV3XDevice]:

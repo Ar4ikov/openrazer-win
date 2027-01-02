@@ -814,7 +814,7 @@ fn power(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
                     let shortest = caps["idle_time_min"].as_f64().map_or(0.0, |seconds| seconds / 60.0);
                     let choices: Vec<i64> = caps["idle_time_choices"].as_array().map(|list| list.iter().filter_map(|v| v.as_i64()).collect()).unwrap_or_default();
                     let (range, step, decimals, hint) = match longest {
-                        Some(longest) if !choices.is_empty() => (shortest..=longest, 1.0, 0, t("Minutes without use before the headset switches off; Off keeps it on.")),
+                        Some(longest) if choices.contains(&0) => (shortest..=longest, 1.0, 0, t("Minutes without use before the headset switches off; Off keeps it on.")),
                         Some(longest) if shortest > 0.0 => (shortest..=longest, 1.0, 0, t("Minutes without use before the headset switches off.")),
                         Some(longest) => (0.0..=longest, 1.0, 0, t("Minutes without use before the headset switches off; 0 keeps it on.")),
                         None => (1.0..=15.0, 0.5, 1, t("Minutes without use before the device sleeps.")),

@@ -11939,6 +11939,84 @@
    "transport": "hid"
   },
   {
+   "class_name": "RazerBlackSharkV3ProWired",
+   "name": "Razer BlackShark V3 Pro (Wired)",
+   "vid": 5426,
+   "pid": 1398,
+   "type": "headset",
+   "has_matrix": false,
+   "matrix_dims": null,
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": null,
+   "methods": [
+    "get_device_type_headset",
+    "get_battery",
+    "is_charging",
+    "get_idle_time",
+    "set_idle_time"
+   ],
+   "transport": "hid"
+  },
+  {
+   "class_name": "RazerBlackSharkV3ProWireless",
+   "name": "Razer BlackShark V3 Pro (Wireless)",
+   "vid": 5426,
+   "pid": 1399,
+   "type": "headset",
+   "has_matrix": false,
+   "matrix_dims": null,
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": null,
+   "methods": [
+    "get_device_type_headset",
+    "get_battery",
+    "is_charging",
+    "get_idle_time",
+    "set_idle_time"
+   ],
+   "transport": "hid"
+  },
+  {
+   "class_name": "RazerBlackSharkV3Wireless",
+   "name": "Razer BlackShark V3 (Wireless)",
+   "vid": 5426,
+   "pid": 1402,
+   "type": "headset",
+   "has_matrix": false,
+   "matrix_dims": null,
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": null,
+   "methods": [
+    "get_device_type_headset",
+    "get_battery",
+    "is_charging",
+    "get_idle_time",
+    "set_idle_time"
+   ],
+   "transport": "hid"
+  },
+  {
    "class_name": "RazerBlackSharkV3XUSB",
    "name": "Razer BlackShark V3 X HyperSpeed (Wired)",
    "vid": 5426,
@@ -12035,6 +12113,82 @@
     "set_starlight_single_effect",
     "set_static_effect",
     "set_wave_effect"
+   ],
+   "transport": "hid"
+  },
+  {
+   "class_name": "RazerBlackSharkV3ProXboxWired",
+   "name": "Razer BlackShark V3 Pro for Xbox (Wired)",
+   "vid": 5426,
+   "pid": 2638,
+   "type": "headset",
+   "has_matrix": false,
+   "matrix_dims": null,
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": null,
+   "methods": [
+    "get_device_type_headset",
+    "get_battery",
+    "is_charging",
+    "get_idle_time",
+    "set_idle_time"
+   ],
+   "transport": "hid"
+  },
+  {
+   "class_name": "RazerBlackSharkV3ProXboxWireless",
+   "name": "Razer BlackShark V3 Pro for Xbox (Wireless)",
+   "vid": 5426,
+   "pid": 2645,
+   "type": "headset",
+   "has_matrix": false,
+   "matrix_dims": null,
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": null,
+   "methods": [
+    "get_device_type_headset",
+    "get_battery",
+    "is_charging",
+    "get_idle_time",
+    "set_idle_time"
+   ],
+   "transport": "hid"
+  },
+  {
+   "class_name": "RazerBlackSharkV3XboxWireless",
+   "name": "Razer BlackShark V3 for Xbox (Wireless)",
+   "vid": 5426,
+   "pid": 2648,
+   "type": "headset",
+   "has_matrix": false,
+   "matrix_dims": null,
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": null,
+   "methods": [
+    "get_device_type_headset",
+    "get_battery",
+    "is_charging"
    ],
    "transport": "hid"
   },

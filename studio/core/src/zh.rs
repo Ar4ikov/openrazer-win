@@ -261,6 +261,7 @@ pub const ZH: &[(&str, &str)] = &[
     ("Game", "游戏"),
     ("Music", "音乐"),
     ("Movie", "电影"),
+    ("Esports", "电竞"),
     ("Custom", "自定义"),
     ("dB", "dB"),
     ("Receiver", "接收器"),

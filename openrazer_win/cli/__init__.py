@@ -114,30 +114,35 @@ Examples:
 
 HEADSET_HELP = """\
 For headsets that keep their sound settings themselves: the BlackShark V2
-HyperSpeed, the BlackShark V3 X HyperSpeed and the Barracuda X.  They do not
-have all the same settings, and one that a headset lacks says so.
+HyperSpeed, the BlackShark V3, V3 Pro and V3 X HyperSpeed, and the Barracuda X.
+They do not have all the same settings, and one that a headset lacks says so.
 
 Examples:
   openrazer-win headset                  show what it is set to
   openrazer-win headset sidetone 8       hear your own voice, level 0-15
   openrazer-win headset sidetone off
   openrazer-win headset eq game          flat, game, music, movie or custom;
-                                         on the V3 X: default, game, music, movie
+                                         on the V3 X: default, game, music, movie;
+                                         the V3 has esports too, the V3 Pro custom
   openrazer-win headset eq off
   openrazer-win headset eq -3,0,0,0,0,0,0,2,3,3
                                          your own curve: ten bands, -9 to 6 dB;
                                          on the V3 X it is the curve of the preset
-                                         chosen, -6 to 6 dB; on the Barracuda X
-                                         steps of its own, -5 to 5
+                                         chosen, -6 to 6 dB; on the V3 Pro its
+                                         custom preset, -6 to 6 dB; on the Barracuda
+                                         X steps of its own, -5 to 5
   openrazer-win headset dnd on           do not disturb
-  openrazer-win headset led battery      off, link, battery or warning
+  openrazer-win headset led battery      off, link, battery or warning;
+                                         the V3 Pro has no off
   openrazer-win headset nc on            the microphone's noise cancelling
   openrazer-win headset saving on        power saving on the radio
-  openrazer-win headset trace            the Barracuda X: the last requests and
-                                         answers, for a bug report
+  openrazer-win headset trace            the Barracuda X and the BlackShark V3: the
+                                         last requests and answers, for a bug report
   openrazer-win headset sleep 30         minutes before it turns off, 0 for never;
                                          the V3 X has no never and starts at 5, the
-                                         Barracuda X takes 0, 5, 15, 30, 45 or 60"""
+                                         Barracuda X takes 0, 5, 15, 30, 45 or 60,
+                                         the V3 Pro 0, 15, 30, 45 or 60, and the V3
+                                         the same without 0"""
 
 ZONES_HELP = """\
 Examples:
@@ -1020,11 +1025,13 @@ def _show_headset(device) -> None:
     if 'sidetone' in audio:
         print('  sidetone    {0}'.format(
             'level {0}'.format(audio['sidetone_level']) if audio['sidetone'] else 'off'))
-    print('  equalizer   {0}'.format(
-        audio['equalizer_preset'] if audio.get('equalizer', True) else 'off'))
-    per_preset = device.capabilities['audio'].get('equalizer_curve_per_preset')
-    print('  {0}   {1}'.format('its curve' if per_preset else 'custom EQ',
-                             ' '.join(str(g) for g in audio['equalizer_bands'])))
+    if 'equalizer_preset' in audio:
+        print('  equalizer   {0}'.format(
+            audio['equalizer_preset'] if audio.get('equalizer', True) else 'off'))
+    if 'equalizer_bands' in audio:
+        per_preset = device.capabilities['audio'].get('equalizer_curve_per_preset')
+        print('  {0}   {1}'.format('its curve' if per_preset else 'custom EQ',
+                                 ' '.join(str(g) for g in audio['equalizer_bands'])))
     for key, label in (('do_not_disturb', 'do not disturb'),
                        ('microphone_noise_cancelling', 'noise cancelling'),
                        ('power_saving', 'power saving')):
@@ -1032,8 +1039,9 @@ def _show_headset(device) -> None:
             print('  {0}  {1}'.format(label, 'on' if audio[key] else 'off'))
     if 'dongle_led' in audio:
         print('  receiver    {0}'.format(audio['dongle_led']))
-    print('  turns off   {0}'.format(
-        'after {0} min'.format(device.idle_time // 60) if device.idle_time else 'never'))
+    if device.capabilities.get('idle_time'):
+        print('  turns off   {0}'.format(
+            'after {0} min'.format(device.idle_time // 60) if device.idle_time else 'never'))
 
 
 def _on_off(value: Optional[str]) -> bool:
@@ -1048,8 +1056,10 @@ def _set_headset(device, setting: str, value: Optional[str]) -> None:
     try:
         if setting == 'sidetone':
             if value not in ('on', 'off'):
-                device.set_sidetone_level(int(value))
-                value = 'on'
+                level = int(value)
+                device.set_sidetone_level(level)
+                # Switching it on at 0 would bring back a level to hear it at.
+                value = 'on' if level else 'off'
             device.set_sidetone(_on_off(value))
         elif setting == 'eq':
             if value in ('on', 'off'):

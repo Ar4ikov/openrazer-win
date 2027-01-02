@@ -12,7 +12,7 @@ import itertools
 import queue
 from typing import Optional
 
-from ..protocol import barracuda, blackshark, blackshark_v3x
+from ..protocol import barracuda, blackshark, blackshark_v3, blackshark_v3x
 from ..protocol.report import REPORT_SIZE, RazerReport, Status, calculate_crc
 from .base import HidDeviceInfo, HidError
 
@@ -369,6 +369,153 @@ class FakeBlackSharkV2Pro:
         report = bytes((0x02, 13 + len(data), 0x50, 0x49, 0x08, 0xCE, 0x2D, 0x83, 0x03, 0x00,
                         len(body) - 1)) + body
         return report.ljust(64, b'\x00')
+
+
+class FakeHeadsetV3:
+    """A BlackShark V3, V3 Pro or Xbox edition, and its way of answering."""
+
+    #: The curves the capture of issue #39 and openrazer/openrazer#2794 have for
+    #: the factory slots, as the registers keep them.
+    CURVES = {0: '00000000000000000000', 1: '02020505018102030303', 2: '03030381848402030303',
+              3: '02020000018181030303', 4: '01018100020004040483'}
+
+    def __init__(self, emit, product_id: int):
+        self._emit = emit
+        self.product_id = product_id
+        self.wired = product_id in blackshark_v3.WIRED_PRODUCT_IDS
+        #: Off means the receiver is there and answers 0xFF for the headset.
+        self.switched_on = True
+        #: Nothing comes back at all, as from a receiver that has hung.
+        self.silent = False
+        command = blackshark_v3.Command
+        self.registers = {
+            command.FIRMWARE: bytes((1, 4, 4, 0, 1, 3, 2, 0)),
+            command.SIDETONE: b'\x01',
+            command.SIDETONE_LEVEL: b'\x05',
+            command.BATTERY: b'\x4f',
+            command.CHARGING: b'\x01' if self.wired else b'\x00',
+            command.IDLE_MINUTES: b'\x1e',
+            command.MIC_MUTED: b'\x00',
+            command.DONGLE_LED: b'\x00',
+        }
+        #: Slot -> its ten gains, and the five bytes that follow its number.
+        self.curves = {slot: bytes.fromhex(curve) for slot, curve in self.CURVES.items()}
+        self.slots = {slot: bytearray((slot, 1, int(slot == 0), 0x0A, 0)) for slot in self.CURVES}
+        if product_id in blackshark_v3.PRO_PRODUCT_IDS:
+            for slot in range(blackshark_v3.CUSTOM_SLOT, blackshark_v3.LAST_SLOT + 1):
+                self.curves[slot] = bytes(10)
+                self.slots[slot] = bytearray((slot, 0, 0, 0x0A, 0))
+        self.editing = False
+        #: Every request, as (target, command, data), in the order they came.
+        self.requests: list = []
+        #: Writes acknowledged and not kept: for a headset that is off, or for
+        #: every one while `forgetful`, as just after it comes on.
+        self.lost: list = []
+        self.forgetful = False
+        #: Register -> status, for one this unit refuses.
+        self.refused: dict = {}
+        #: Registers it says nothing about at all.
+        self.mute_about: set = set()
+        #: The receiver's link register; without it that is a refusal.
+        self.link_register = True
+        #: Register -> data the headset reports by itself just before its next answer.
+        self.interjections: list = []
+
+    def report(self, target: int, command: int, kind: int, data: bytes, status: int = 2) -> bytes:
+        report = bytearray(blackshark_v3.REPORT_SIZE)
+        report[0], report[1], report[2] = blackshark_v3.REPORT_ID, status, 0x60
+        report[6] = 4 + len(data)
+        report[9], report[10], report[11], report[12] = target, command, kind, len(data)
+        report[13:13 + len(data)] = data
+        for byte in report[:62]:
+            report[62] ^= byte
+        return bytes(report)
+
+    def push(self, command: int, data: bytes) -> None:
+        """Say something unasked, as a press of the mute button does."""
+        self._emit(self.report(0x00, command, 2, data))
+
+    def press_mute(self, muted: bool) -> None:
+        self.registers[blackshark_v3.Command.MIC_MUTED] = bytes((muted,))
+        self.push(blackshark_v3.Command.MIC_MUTED, bytes((muted,)))
+
+    def answer(self, data: bytes) -> Optional[bytes]:
+        if len(data) != blackshark_v3.REPORT_SIZE or data[0] != blackshark_v3.REPORT_ID:
+            raise HidError('bad BlackShark V3 report')
+        checksum = 0
+        for byte in data[:62]:
+            checksum ^= byte
+        if data[62] != checksum or data[6] != 4 + data[12]:
+            return None
+        target, command, count = data[9], data[10], data[12]
+        body = bytes(data[13:13 + count])
+        self.requests.append((target, command, body))
+        for pushed in self.interjections:
+            self.push(*pushed)
+        self.interjections = []
+        if self.silent or command & ~blackshark_v3.WRITE in self.mute_about:
+            return None
+        status, reply = self._run(target, command, body)
+        return self.report(target, command, 1, reply, status)
+
+    def _run(self, target: int, command: int, body: bytes) -> tuple:
+        ok, unsupported = blackshark_v3.Status.OK, blackshark_v3.Status.UNSUPPORTED
+        names = blackshark_v3.Command
+        register = command & ~blackshark_v3.WRITE
+        if register in self.refused:
+            return self.refused[register], b''
+        if target == blackshark_v3.DOMAIN_LOCAL:
+            if self.wired:
+                return unsupported, b''
+            if command == names.LINK and self.link_register:
+                return ok, b'\x01\x01' if self.switched_on else b'\x00\x00'
+            if command == names.FIRMWARE:
+                return ok, bytes((1, 3, 3, 0))
+            return unsupported, b''
+        if command & blackshark_v3.WRITE:
+            if not self.switched_on or self.forgetful:
+                self.lost.append((register, body))
+                return ok, b'\x00'
+            return (ok, b'\x00') if self._write(register, body) else (ok, b'\x01')
+        if not self.switched_on:
+            return ok, b'\xff'
+        if register == names.EQ_SLOT:
+            if not body or body[0] not in self.slots:
+                return unsupported, b''
+            return ok, body[:1] + bytes(self.slots[body[0]])
+        if register == names.EQ_BANDS:
+            if not body or body[0] not in self.curves:
+                return unsupported, b''
+            return ok, body[:1] + self.curves[body[0]]
+        if register in self.registers:
+            return ok, self.registers[register]
+        return unsupported, b''
+
+    def _write(self, register: int, body: bytes) -> bool:
+        names = blackshark_v3.Command
+        if register == names.EQ_EDIT:
+            self.editing = body == bytes((blackshark_v3.EQ_EDIT_BEGIN,))
+        elif register == names.EQ_COMMIT:
+            pass
+        elif register == names.EQ_BANDS:
+            if body[0] not in self.curves:
+                return False
+            self.curves[body[0]] = body[1:11]
+            self.slots[body[0]][4] = 1
+        elif register == names.EQ_SLOT:
+            if body[0] not in self.slots:
+                return False
+            # Without the edit around it, it is kept and nothing is switched.
+            if self.editing and body[3] == 1:
+                for slot in self.slots.values():
+                    slot[2] = 0
+                self.slots[body[0]][:] = body[1:]
+        elif register in (names.SIDETONE, names.SIDETONE_LEVEL, names.IDLE_MINUTES,
+                          names.DONGLE_LED):
+            self.registers[register] = body
+        else:
+            return False        # nothing here has been seen to take anything else
+        return True
 
 
 class FakeBarracuda:
@@ -772,11 +919,13 @@ class FakeRazerDevice:
         v3x = product_id in blackshark_v3x.PRODUCT_IDS
         tunnel = product_id in barracuda.PRODUCT_IDS
         v2pro = product_id == 0x0555
+        v3 = product_id in blackshark_v3.PRODUCT_IDS
         self.headset_info = HidDeviceInfo(
             path=self.info.path + '&headset',
             vendor_id=vendor_id,
             product_id=product_id,
-            interface=0 if v3x else blackshark.INTERFACE,
+            interface=(0 if v3x else blackshark_v3.INTERFACE if v3
+                       else blackshark.INTERFACE),
             usage_page=0xFF82 if v3x else 0xFF00 if (tunnel or v2pro) else blackshark.USAGE_PAGE,
             usage=0x0001,
             feature_length=blackshark_v3x.REPORT_SIZE if v3x else 0,
@@ -801,6 +950,8 @@ class FakeRazerDevice:
         if headset and v3x:
             self.headset = FakeHeadsetV3X(self.state.serial,
                                           product_id in blackshark_v3x.WIRED_PRODUCT_IDS)
+        elif headset and v3:
+            self.headset = FakeHeadsetV3(self.input_reports.put, product_id)
         elif headset and tunnel:
             self.headset = FakeBarracuda(self.input_reports.put)
         elif headset and v2pro:

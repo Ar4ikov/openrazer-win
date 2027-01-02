@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from openrazer_win.core.barracuda import BarracudaDevice  # noqa: E402
 from openrazer_win.core.blackshark import BlackSharkDevice  # noqa: E402
+from openrazer_win.core import blackshark_v3 as core_v3  # noqa: E402
 from openrazer_win.core.blackshark_v3x import BlackSharkV3XDevice  # noqa: E402
 from openrazer_win.core.device import RazerDevice  # noqa: E402
 from openrazer_win.core.kraken import KrakenDevice  # noqa: E402
@@ -32,7 +33,7 @@ from openrazer_win.core.transport import (  # noqa: E402
 )
 from openrazer_win.devices import get_database, get_recipes  # noqa: E402
 from openrazer_win.hid.fake import FakeHidBackend, FakeRazerDevice  # noqa: E402
-from openrazer_win.protocol import barracuda, blackshark, blackshark_v3x  # noqa: E402
+from openrazer_win.protocol import barracuda, blackshark, blackshark_v3, blackshark_v3x  # noqa: E402
 
 GREEN = (0, 255, 0)
 BLUE = (0, 0, 255)
@@ -80,6 +81,14 @@ def build_device(meta, persistence, recipes) -> Optional[RazerDevice]:
         fake = FakeRazerDevice(meta.pid, meta.name, headset=True)
         backend.add(fake)
         return BlackSharkDevice(meta, ReportChannel(backend, fake.headset_info), persistence)
+
+    if meta.pid in blackshark_v3.PRODUCT_IDS:
+        # Nothing was just plugged in, and no headset just came on.
+        core_v3.ARRIVAL_SECONDS = core_v3.LINK_UP_SECONDS = 0
+        fake = FakeRazerDevice(meta.pid, meta.name, headset=True)
+        backend.add(fake)
+        return core_v3.BlackSharkV3Device(
+            meta, ReportChannel(backend, fake.headset_info), persistence)
 
     if meta.pid in blackshark_v3x.PRODUCT_IDS:
         # The emulator has its replies ready at once and nothing to settle.
@@ -159,7 +168,8 @@ def checks_for(device: RazerDevice) -> list:
         checks.append(('audio', lambda: (
             # A headset whose sidetone goes up to nothing has none to set.
             device.set_sidetone_level(sidetone) if sidetone else None,
-            device.set_equalizer_preset('game'),
+            (device.set_equalizer_preset('game')
+             if caps['audio']['equalizer_presets'] else None),
             device.get_audio())))
     if caps.get('sensor'):
         checks.append(('sensor', lambda: (device.set_sensor_rotation(0),
