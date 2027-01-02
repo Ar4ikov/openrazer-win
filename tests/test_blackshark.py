@@ -284,6 +284,102 @@ def test_sidetone_turned_on_at_zero_can_be_heard(headset):
     assert fake.headset.registers[Command.SIDETONE_LEVEL] == bytes((3,))
 
 
+def test_sidetone_starts_the_capture_before_enabling(headset):
+    device, fake = headset
+    seen = []
+    capture = FakeCapture(on_start=lambda: seen.append(len(fake.headset.requests)))
+    device._capture = capture
+    fake.headset.registers[Command.SIDETONE_LEVEL] = b'\x03'
+    fake.headset.requests.clear()
+    device.set_sidetone(True)
+    assert capture.running and capture.starts == 1
+    assert seen == [0]      # nothing was sent to the headset before the capture
+    assert writes(fake) == [(Command.SIDETONE, b'\x01'),
+                            (Command.SIDETONE_LEVEL, b'\x03')]
+
+
+def test_turning_sidetone_off_writes_first_and_then_stops_the_capture(headset):
+    device, fake = headset
+    written = []
+    capture = FakeCapture(on_stop=lambda: written.append(writes(fake)))
+    device._capture = capture
+    device.set_sidetone(True)
+    fake.headset.requests.clear()
+    device.set_sidetone(False)
+    assert capture.stops == 1 and not capture.running
+    assert written == [[(Command.SIDETONE, b'\x00')]]
+
+
+def test_reading_audio_starts_the_capture_when_sidetone_is_already_on(headset):
+    device, fake = headset
+    capture = FakeCapture()
+    device._capture = capture
+    fake.headset.registers[Command.SIDETONE] = b'\x01'
+    fake.headset.registers[Command.SIDETONE_LEVEL] = b'\x07'
+    fake.headset.requests.clear()
+    assert device.get_audio()['sidetone'] is True
+    assert capture.starts == 1 and capture.running
+    assert (Command.SIDETONE_LEVEL, b'\x07') in writes(fake)
+    # While the stream keeps running nothing more is written.
+    fake.headset.requests.clear()
+    assert device.get_audio()['sidetone'] is True
+    assert capture.starts == 1
+    assert writes(fake) == []
+
+
+def test_sidetone_without_a_capture_device_still_uses_the_headset_registers(headset):
+    device, fake = headset
+    device._capture = FakeCapture(available=False)
+    fake.headset.registers[Command.SIDETONE] = b'\x00'
+    fake.headset.registers[Command.SIDETONE_LEVEL] = b'\x09'
+    device.set_sidetone(True)
+    assert fake.headset.registers[Command.SIDETONE] == b'\x01'
+    assert fake.headset.registers[Command.SIDETONE_LEVEL] == bytes((9,))
+    fake.headset.requests.clear()
+    assert device.get_audio()['sidetone'] is True
+    assert writes(fake) == []
+
+
+def test_closing_stops_the_capture(headset):
+    device, _fake = headset
+    capture = FakeCapture()
+    device._capture = capture
+    device.set_sidetone(True)
+    device.close()
+    assert capture.closes == 1 and not capture.running
+
+
+def test_emulated_devices_never_open_a_real_microphone(headset):
+    device, _fake = headset
+    assert device._capture is None
+
+
+def test_restoring_arms_the_capture_when_sidetone_is_already_on(headset):
+    device, fake = headset
+    capture = FakeCapture()
+    device._capture = capture
+    fake.headset.registers[Command.SIDETONE] = b'\x00'
+    fake.headset.requests.clear()
+    device.restore()
+    assert not capture.running
+    assert writes(fake) == []
+    fake.headset.registers[Command.SIDETONE] = b'\x01'
+    fake.headset.registers[Command.SIDETONE_LEVEL] = b'\x04'
+    fake.headset.requests.clear()
+    device.restore()
+    assert capture.running
+    assert (Command.SIDETONE_LEVEL, b'\x04') in writes(fake)
+
+
+def test_the_sidetone_capture_is_skipped_without_a_headset_microphone():
+    from openrazer_win.core.sidetone import SidetoneCapture
+    for devices in ([], [{'id': 0, 'name': 'Other Microphone'}]):
+        capture = SidetoneCapture(finder=lambda _winmm, found=devices: found)
+        assert capture.start() is False
+        assert capture.running is False
+        capture.close()
+
+
 def test_a_preset_turns_the_equalizer_on(headset):
     device, fake = headset
     device.set_equalizer(False)
@@ -343,12 +439,64 @@ def test_a_headset_that_is_off_is_asked_once_and_then_left_alone(headset):
     assert len(fake.headset.requests) == 1
 
 
-def test_only_the_headset_itself_says_whether_it_is_there(headset):
-    """The receiver's link register, 0x20, is not to be relied on: never asked."""
+class FakeCapture:
+    """Stands in for the waveIn stream so tests never open a real microphone."""
+
+    def __init__(self, available=True, on_start=None, on_stop=None):
+        self.available = available
+        self.on_start = on_start
+        self.on_stop = on_stop
+        self.running = False
+        self.starts = 0
+        self.stops = 0
+        self.closes = 0
+
+    def start(self):
+        if self.on_start is not None:
+            self.on_start()
+        if self.running or not self.available:
+            return False
+        self.running = True
+        self.starts += 1
+        return True
+
+    def stop(self):
+        if self.on_stop is not None:
+            self.on_stop()
+        if self.running:
+            self.running = False
+            self.stops += 1
+
+    def close(self):
+        self.closes += 1
+        self.stop()
+
+
+def test_the_receiver_link_register_says_whether_the_headset_is_there(headset):
     device, fake = headset
     assert device.is_headset_connected() is True
-    assert device.get_audio()['connected'] is True
-    assert 0x20 not in [command for _domain, command, _payload in fake.headset.requests]
+    assert 0x20 in [command for _domain, command, _payload in fake.headset.requests]
+    fake.headset.switched_on = False
+    assert device.is_headset_connected() is False
+    fake.headset.switched_on = True
+    assert device.is_headset_connected() is True
+
+
+def test_an_off_headset_is_not_asked_anything_over_the_radio(headset):
+    device, fake = headset
+    fake.headset.switched_on = False
+    fake.headset.requests.clear()
+    assert device.get_audio() == {'connected': False, 'dongle_led': 'link'}
+    commands = [command for domain, command, _payload in fake.headset.requests]
+    assert 0x20 in commands and Command.BATTERY not in commands
+
+
+def test_firmware_without_the_link_register_falls_back_to_asking_the_headset(headset):
+    device, fake = headset
+    fake.headset.rf_link_supported = False
+    assert device.is_headset_connected() is True
+    commands = [command for _domain, command, _payload in fake.headset.requests]
+    assert 0x20 in commands and Command.BATTERY in commands
 
 
 def test_a_busy_headset_is_still_there(headset):

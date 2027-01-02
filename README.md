@@ -622,13 +622,23 @@ openrazer-win headset sleep 30         # minutes before it turns itself off
 Studio shows the same under *Sound* and *Power*. In Python, `device.audio` reads it all and
 `device.set_equalizer_preset('game')` and its neighbours change it.
 
+On firmware v1.6.11.0 the headset plays sidetone only while its USB microphone capture stream is
+open. On Windows the daemon keeps a quiet, local recording from the headset's own microphone open
+while sidetone is on and stops it when sidetone goes off; nothing is saved, and sidetone falls
+back to just the headset registers if the microphone is disabled in Windows Sound settings.
+Upstream pull request
+[openrazer/openrazer#3047](https://github.com/openrazer/openrazer/pull/3047) found the same
+requirement on Linux. Whether the headset is switched on is read from the receiver's link
+register (`0x20`), falling back to asking the headset itself on firmware without it.
+
 Upstream has no driver for it yet. It speaks neither the control report nor the Kraken's protocol
 but a MediaTek one of its own, worked out by the authors of
 [razer-blackshark-v2-hyperspeed-webhid](https://github.com/justik13/razer-blackshark-v2-hyperspeed-webhid)
 and [Synapse-for-Linux](https://github.com/bbesli/Synapse-for-Linux) and checked on the hardware in
-[openrazer/openrazer#2974](https://github.com/openrazer/openrazer/pull/2974). The port itself has
-only been run against an emulator of that protocol so far, since nobody here owns the headset: if
-yours misbehaves, `openrazer-win doctor` lists what Windows sees of it.
+[openrazer/openrazer#2974](https://github.com/openrazer/openrazer/pull/2974) and
+[#3047](https://github.com/openrazer/openrazer/pull/3047). The port's tests run against an
+emulator of that protocol, and the receiver's registers and link state have also been read from
+real hardware: if yours misbehaves, `openrazer-win doctor` lists what Windows sees of it.
 
 What Synapse adds on top is not in the headset, and so not here either: THX Spatial Audio and the
 microphone's noise gate and equalizer run on the PC. The mute button is the headset's own, and
