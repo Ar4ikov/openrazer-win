@@ -205,7 +205,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, serial: &str, art: &Art, colours: 
             let colour = colours.get(index).copied().unwrap_or(Color32::BLACK);
             let lit = colour.r().max(colour.g()).max(colour.b()) > 150;
             let size = (bounds.height() * 0.3).clamp(8.0, 12.0);
-            painter.text(bounds.center(), egui::Align2::CENTER_CENTER, &shape.label, egui::FontId::proportional(size), if lit { Color32::from_black_alpha(200) } else { TEXT_FAINT });
+            let font = egui::FontId::proportional(size);
+            let ink = if lit { Color32::from_black_alpha(200) } else { TEXT_FAINT };
+            if let crate::art::Region::Zone(_) = shape.region {
+                // A part's name is words, longer in some languages than the part
+                // is wide. A key's legend stays as it is printed on the key.
+                let mut job = egui::text::LayoutJob::simple(shape_label(&shape.label), font, ink, bounds.width());
+                job.halign = egui::Align::Center;
+                let galley = painter.layout_job(job);
+                painter.galley(egui::pos2(bounds.center().x, bounds.center().y - galley.size().y / 2.0), galley, ink);
+            } else {
+                painter.text(bounds.center(), egui::Align2::CENTER_CENTER, &shape.label, font, ink);
+            }
         }
     }
 
