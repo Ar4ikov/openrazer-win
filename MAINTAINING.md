@@ -35,6 +35,8 @@ can be reviewed and re-applied.
 
 ```
 # main: pull requests with a code owner's approval and green checks; no force-push or deletion.
+# One approval is enough: GitHub asks for a second one on commits it cannot tie to an account
+# unless "require_extra_approval_for_unattributed_changes" is off.
 # The owner (admin) can still push directly.
 gh api -X POST repos/Ar4ikov/openrazer-win/rulesets --input .github/rulesets/main.json
 
