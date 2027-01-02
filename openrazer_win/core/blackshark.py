@@ -24,6 +24,7 @@ from ..protocol import blackshark as protocol
 from ..protocol.blackshark import Command
 from .device import DeviceError
 from .persistence import Persistence
+from .sidetone import SidetoneCapture
 from .transport import ReportChannel
 
 logger = logging.getLogger(__name__)
@@ -39,8 +40,16 @@ EQ_LATCH_SECONDS = 0.040
 class BlackSharkDevice:
     """A BlackShark V2 HyperSpeed, on its receiver or on its cable."""
 
+    #: Whether the receiver answers the link register (0x20) of upstream pull
+    #: request #3047.  The V2 Pro speaks another protocol and does not know it.
+    HAS_RF_LINK = True
+    #: Whether sidetone needs the quiet capture of upstream pull request #3047,
+    #: which was seen only on the HyperSpeed's firmware v1.6.11.0.
+    SIDETONE_NEEDS_CAPTURE = True
+
     def __init__(self, info: DeviceInfo, channel: ReportChannel,
-                 persistence: Optional[Persistence] = None):
+                 persistence: Optional[Persistence] = None,
+                 capture: Optional[SidetoneCapture] = None):
         self.info = info
         self.channel = channel
         self.persistence = persistence or Persistence()
@@ -52,6 +61,13 @@ class BlackSharkDevice:
         self._capabilities: Optional[dict] = None
         #: Until when not to bother a headset that did not answer.
         self._quiet_until = 0.0
+        #: Set while the receiver's link register says the headset is not linked.
+        self._link_down = False
+        #: The quiet microphone capture that lets firmware v1.6.11.0 play
+        #: sidetone (upstream pull request #3047); None on emulated devices.
+        self._capture = capture if capture is not None else (
+            None if channel.emulated or not self.SIDETONE_NEEDS_CAPTURE
+            else SidetoneCapture())
 
     # -- identity ----------------------------------------------------------
     @property
@@ -172,16 +188,31 @@ class BlackSharkDevice:
     def is_headset_connected(self) -> bool:
         """Whether the headset is on and in touch with its receiver.
 
-        By asking it something.  The receiver has a register that says so too,
-        but only silence from the headset itself is sure: a register read
-        wrongly would lock every setting away from a headset that is on.
+        The receiver's link register (0x20) says so directly, as upstream
+        pull request #3047 checks on firmware v1.6.11.0.  Firmware without
+        it is asked the headset itself: silence there means it is off, while
+        any other answer, such as being busy, still means it is there.
         """
         if self.wired:
             return True
+        linked = None
+        if self.HAS_RF_LINK:
+            try:
+                linked = bool(self._read(Command.RF_LINK, protocol.DOMAIN_LOCAL))
+            except (DeviceError, NotSupported):
+                linked = None
+        if linked is not None:
+            if linked:
+                if self._link_down:
+                    self._link_down = False
+                    self._quiet_until = 0.0
+                return True
+            self._link_down = True
+            self._quiet_until = time.monotonic() + QUIET_SECONDS
+            return False
         try:
             self._read(Command.BATTERY)
         except DeviceError:
-            # Anything but silence, such as being busy, is still an answer.
             return time.monotonic() >= self._quiet_until
         return True
 
@@ -241,6 +272,15 @@ class BlackSharkDevice:
             'equalizer_bands': self._bands(),
             'do_not_disturb': bool(self._read(Command.DO_NOT_DISTURB)),
         })
+        if audio['sidetone'] and self._capture is not None and self._capture.start():
+            # The capture was restarted while sidetone stayed on: rewrite the
+            # level so the headset does not sit on the startup static.
+            level = audio['sidetone_level']
+            if level:
+                try:
+                    self._write(Command.SIDETONE_LEVEL, level)
+                except (DeviceError, NotSupported):
+                    logger.debug('could not relatch sidetone level', exc_info=True)
         return audio
 
     def _bands(self) -> list:
@@ -258,13 +298,29 @@ class BlackSharkDevice:
         return bool(self._read(Command.MIC_MUTED))
 
     def set_sidetone(self, enabled: bool) -> None:
-        """Turn sidetone on or off.  On, the level goes again after it, as
-        justik13's tool does; a level of 0 would play nothing at all, so it
-        becomes the factory level (issue #5)."""
-        self._write(Command.SIDETONE, bool(enabled))
+        """Turn sidetone on or off.
+
+        On firmware v1.6.11.0 sidetone plays only while the microphone
+        capture stream runs, and switching it on before that can leave
+        static; so the quiet capture starts first for the level to go again
+        after it (upstream pull request #3047).  A level of 0 would play
+        nothing at all, so it becomes the factory level (issue #5).
+        """
+        enabled = bool(enabled)
         if enabled:
+            started = self._capture is not None and self._capture.start()
+            try:
+                self._write(Command.SIDETONE, True)
+            except Exception:
+                if started:
+                    self._capture.stop()
+                raise
             level = self._read(Command.SIDETONE_LEVEL)
             self._write(Command.SIDETONE_LEVEL, level or protocol.SIDETONE_DEFAULT)
+        else:
+            self._write(Command.SIDETONE, False)
+            if self._capture is not None:
+                self._capture.stop()
 
     def set_sidetone_level(self, level: int) -> None:
         level = int(level)
@@ -316,7 +372,22 @@ class BlackSharkDevice:
         """It has no driver mode."""
 
     def restore(self) -> None:
-        """Its settings live in the headset, so there is nothing to put back."""
+        """Its settings live in the headset itself.  The one thing to re-arm
+        here is the quiet capture that lets firmware v1.6.11.0 play sidetone
+        when the headset already has it switched on."""
+        if self._capture is None:
+            return
+        try:
+            if not self.is_headset_connected() or not self._read(Command.SIDETONE):
+                return
+            if self._capture.start():
+                level = self._read(Command.SIDETONE_LEVEL)
+                if level:
+                    self._write(Command.SIDETONE_LEVEL, level)
+        except (DeviceError, NotSupported):
+            logger.debug('could not arm the sidetone capture of %s', self.name, exc_info=True)
 
     def close(self) -> None:
+        if self._capture is not None:
+            self._capture.close()
         self.channel.close()

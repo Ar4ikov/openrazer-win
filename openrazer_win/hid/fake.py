@@ -45,6 +45,8 @@ class FakeHeadset:
         self.requests: list = []
         #: Set to a status to make every command fail with it.
         self.force_status: Optional[int] = None
+        #: Firmware without the receiver's link register (0x20).
+        self.rf_link_supported = True
 
     def answer(self, data: bytes) -> Optional[bytes]:
         """The input report `data` draws, or ``None`` if nothing would reply."""
@@ -87,6 +89,10 @@ class FakeHeadset:
     def _read(self, command: int) -> tuple:
         if command == blackshark.Command.SERIAL:
             return blackshark.Status.OK, self.serial.encode('ascii')[:16].ljust(16, b'\x00')
+        if command == blackshark.Command.RF_LINK:
+            if self.wired or not self.rf_link_supported:
+                return blackshark.Status.UNSUPPORTED, b''
+            return blackshark.Status.OK, bytes((1 if self.switched_on else 0,))
         if command == blackshark.Command.DONGLE_LED and self.wired:
             return blackshark.Status.UNSUPPORTED, b''
         if command in self.registers:

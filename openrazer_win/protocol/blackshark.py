@@ -72,6 +72,8 @@ class Command:
 
     SERIAL = 0x00
     FIRMWARE = 0x02
+    #: On the receiver alone: whether the headset is linked (0 or 1).
+    RF_LINK = 0x20
     EQ_PRESET = 0x13
     EQ_BANDS = 0x15
     SIDETONE = 0x18

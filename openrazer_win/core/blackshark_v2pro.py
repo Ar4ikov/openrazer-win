@@ -38,6 +38,9 @@ ATTEMPTS = 3
 class BlackSharkV2ProDevice(BlackSharkDevice):
     """A BlackShark V2 Pro (2023) on its receiver."""
 
+    HAS_RF_LINK = False
+    SIDETONE_NEEDS_CAPTURE = False
+
     def __init__(self, info: DeviceInfo, channel: ReportChannel,
                  persistence: Optional[Persistence] = None):
         super().__init__(info, channel, persistence)

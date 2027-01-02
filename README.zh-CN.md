@@ -575,12 +575,19 @@ openrazer-win headset sleep 30         # 多少分钟后自动关闭
 Studio 在*声音*和*电源*下显示同样的内容。在 Python 中，`device.audio` 读取
 全部信息，`device.set_equalizer_preset('game')` 及其同类方法用于修改。
 
+在固件 v1.6.11.0 上，只有当耳机的 USB 麦克风采集流处于打开状态时，侧音才会出声。在 Windows 上，
+后台服务在侧音开启期间会保持从耳机自身麦克风进行的静默本地采集流，并在关闭侧音时停止；不会保存
+任何内容。如果 Windows 声音设置里禁用了这副耳机麦克风，侧音则会退回为只写耳机寄存器。上游
+[openrazer/openrazer#3047](https://github.com/openrazer/openrazer/pull/3047) 在 Linux 上发现了同样的
+需求。耳机是否开着现在直接读接收器的连接状态寄存器（`0x20`），没有该寄存器的固件则退回向耳机本身询问。
+
 上游还没有它的驱动。它既不使用控制报告，也不使用 Kraken 的协议，
 而是用一套自己的 MediaTek 协议，由
 [razer-blackshark-v2-hyperspeed-webhid](https://github.com/justik13/razer-blackshark-v2-hyperspeed-webhid)
 和 [Synapse-for-Linux](https://github.com/bbesli/Synapse-for-Linux) 的作者们破解，
-并在 [openrazer/openrazer#2974](https://github.com/openrazer/openrazer/pull/2974) 中于硬件上验证。
-移植本身目前只在该协议的模拟器上运行过，因为这里没有人拥有这副耳机：
+并在 [openrazer/openrazer#2974](https://github.com/openrazer/openrazer/pull/2974) 和
+[#3047](https://github.com/openrazer/openrazer/pull/3047) 中于硬件上验证。
+移植的测试运行在该协议的模拟器上，接收器的寄存器与连接状态也已在真实硬件上读取：
 如果你的耳机行为异常，`openrazer-win doctor` 会列出 Windows 所看到的内容。
 
 Synapse 额外提供的东西不在耳机中，因此也不在这里：THX Spatial Audio 以及

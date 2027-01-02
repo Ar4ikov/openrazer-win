@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **BlackShark V2 HyperSpeed: accurate link state and audible sidetone on
+  firmware v1.6.11.0.** Whether the headset is on now comes from the receiver's
+  link register (`0x20`), so an off headset is shown as switched off at once;
+  firmware without the register falls back to asking the headset. While
+  sidetone is on, the daemon keeps a quiet, local capture from the headset's
+  microphone open on Windows (nothing is saved) and rewrites the level when it
+  starts, clearing the startup static: upstream pull request
+  [openrazer/openrazer#3047](https://github.com/openrazer/openrazer/pull/3047)
+  found the headset plays sidetone on this firmware only while that stream
+  runs. Tested on the emulator for the registers and order; the sound itself
+  needs a listen on the headset.
+
 ## [1.8.0] - 2026-12-10
 
 ### Added

@@ -368,6 +368,11 @@ class ReportChannel:
         self._writer = None
         self._reader = None
 
+    @property
+    def emulated(self) -> bool:
+        """Whether this channel speaks to the emulator rather than hardware."""
+        return getattr(self._backend, 'name', '') == 'fake'
+
     def _open(self) -> None:
         if self._reader is None:
             # Before anything is sent: input reports are only queued
