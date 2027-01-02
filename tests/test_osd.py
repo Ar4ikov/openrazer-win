@@ -11,7 +11,7 @@ from openrazer_win.core.persistence import Persistence
 from openrazer_win.daemon.protocol import INVALID_PARAMS, RpcError
 from openrazer_win.daemon.server import DaemonServer, DaemonService
 from openrazer_win.hid.fake import FakeHidBackend, FakeRazerDevice
-from openrazer_win.keys.osd import HOST_ECHO, RING, OsdWatch, parse_dpi
+from openrazer_win.keys.osd import HOST_ECHO, MAX_WAIT, RING, OsdWatch, parse_dpi
 
 BASILISK_V3 = 0x0099
 BLACKWIDOW_CHROMA = 0x0203
@@ -175,6 +175,73 @@ def test_the_dpi_a_client_read_is_known_before_any_report(rig):
     fake.report_dpi(x * 2, y * 2)
     got = events_after(service, got['seq'], 1)
     assert [(e['x'], e['same']) for e in got['events']] == [(x * 2, False)]
+
+
+def test_a_clutch_let_go_is_a_change_though_a_client_read_the_dpi_meanwhile(rig):
+    # Studio reads the DPI while the clutch is held and gets the stage's, 800:
+    # the report of letting go must not be taken for a repeat of that (#60).
+    service, fake, _ = rig
+    serial = next(d.serial for d in service.manager.devices if d.type == 'mouse')
+    service.rpc_call(serial, 'set_dpi', [800, 800])
+    time.sleep(HOST_ECHO + 0.05)
+    start = service.rpc_osd_events()
+    fake.report_dpi(400)
+    held = events_after(service, start['seq'], 1)
+    fake.state.dpi = (800, 800)
+    assert tuple(service.rpc_call(serial, 'get_dpi')) == (800, 800)
+    fake.report_dpi(800)
+    let_go = events_after(service, held['seq'], 1)
+    assert [(e['x'], e['host'], e['same']) for e in held['events'] + let_go['events']] == [
+        (400, False, False), (800, False, False)]
+    # Studio then sets a DPI, and reading it back counts again.
+    service.rpc_call(serial, 'set_dpi', [1600, 1600])
+    service.rpc_call(serial, 'get_dpi')
+    time.sleep(HOST_ECHO + 0.05)
+    fake.report_dpi(1600)
+    got = events_after(service, let_go['seq'], 1)
+    assert [(e['x'], e['same']) for e in got['events']] == [(1600, True)]
+
+
+def test_a_question_waits_for_its_answer(rig):
+    service, fake, _ = rig
+    start = service.rpc_osd_events()
+    began = time.monotonic()
+    threading.Timer(0.3, fake.report_dpi, [1600]).start()
+    got = service.rpc_osd_events(start['seq'], MAX_WAIT)
+    took = time.monotonic() - began
+    assert [e['x'] for e in got['events']] == [1600]
+    assert 0.25 < took < 2.0, took
+    # What is there already is not waited for; nothing new takes its time.
+    began = time.monotonic()
+    assert service.rpc_osd_events(start['seq'], MAX_WAIT) == got
+    assert time.monotonic() - began < 0.5
+    assert service.rpc_osd_events(got['seq'], 0.2)['events'] == []
+
+
+def test_a_waiting_question_does_not_hold_up_the_daemon(rig):
+    service, _, _ = rig
+    serial = next(d.serial for d in service.manager.devices if d.type == 'mouse')
+    start = service.rpc_osd_events()
+    answers = []
+    thread = threading.Thread(target=lambda: answers.append(
+        service.rpc_osd_events(start['seq'], MAX_WAIT)))
+    thread.start()
+    time.sleep(0.1)
+    began = time.monotonic()
+    service.rpc_call(serial, 'get_dpi')
+    service.osd.sync()
+    service.osd.stop()          # and stopping the daemon ends the wait
+    thread.join(timeout=2)
+    assert time.monotonic() - began < 1.5
+    assert answers == [{'seq': start['seq'], 'events': []}]
+
+
+def test_a_wait_out_of_range_is_refused(rig):
+    service, _, _ = rig
+    for wait in (-1, MAX_WAIT + 1, 'x', True, float('nan')):
+        with pytest.raises(RpcError) as error:
+            service.rpc_osd_events(0, wait)
+        assert error.value.code == INVALID_PARAMS
 
 
 def test_the_mice_are_let_go_once_nobody_asks(tmp_path):

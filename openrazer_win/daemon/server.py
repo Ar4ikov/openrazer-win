@@ -26,7 +26,7 @@ from ..core.profiles import (
 from ..devices.recipes import NotSupported, RecipeError
 from ..effects.engine import EffectEngine, zone_order
 from ..integrations import AccentWatch, IntegrationSettings, read_accent
-from ..keys.osd import DPI_WRITES, OsdWatch
+from ..keys.osd import DPI_WRITES, MAX_WAIT, OsdWatch
 from ..openrgb import PORT as OPENRGB_PORT
 from ..openrgb import OpenRGBBridge, OpenRGBServer
 from . import protocol
@@ -690,12 +690,16 @@ class DaemonService:
         return self.keys.presses(since)
 
     # -- on-screen hints -------------------------------------------------------
-    def rpc_osd_events(self, since=None) -> dict:
-        """DPI changes mice reported after ``since`` (issue #60).  Asking is what
-        keeps the mice read; a client that stops asking lets them go."""
+    def rpc_osd_events(self, since=None, wait=0) -> dict:
+        """DPI changes mice reported after ``since`` (issue #60); with none yet, the
+        answer waits up to ``wait`` seconds for one.  Asking is what keeps the
+        mice read; a client that stops asking lets them go."""
         if since is not None and (type(since) is not int or since < 0):
             raise RpcError(INVALID_PARAMS, 'since must be a seq from an earlier call')
-        return self.osd.events(since)
+        if type(wait) not in (int, float) or not 0 <= wait <= MAX_WAIT:
+            raise RpcError(INVALID_PARAMS,
+                           'wait must be 0 to {0:g} seconds'.format(MAX_WAIT))
+        return self.osd.events(since, wait)
 
     def rpc_macro_list(self, serial: str) -> dict:
         from ..keys import mouse

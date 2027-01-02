@@ -5,13 +5,17 @@ clutch) changes the DPI: input report 0x05 whose first data byte is 0x02,
 ``05 02 XH XL YH YL ...``, on the generic-desktop collection with no usage on
 interface 1 -- the same kind of collection a keyboard's macro keys report on.
 Seen in normal mode on a Viper V4 Pro, a Naga V2 Pro and a Naga V3 Pro by
-rztray (MIT), RazerTux (GPL-2.0) and neuron; upstream's driver does not parse
-it.  On the Basilisk V3 it is not confirmed yet.  The report says no stage,
-only the DPI, and it also comes after a wake and after the host writes a DPI.
-So an event is tagged ``host`` when it follows a DPI write of ours, and
-``same`` when it repeats the DPI last known for that mouse -- from its last
-report, or from a ``get_dpi`` a client made anyway -- as a wireless mouse
-waking from its own sleep does.  Neither is a button press.
+rztray (MIT), RazerTux (GPL-2.0) and neuron, and by testers of issue #60 on a
+Basilisk V3 and a Basilisk V3 X HyperSpeed; upstream's driver does not parse
+it.  The report says no stage, only the DPI, and it also comes after a wake and
+after the host writes a DPI.  So an event is tagged ``host`` when it follows a
+DPI write of ours, and ``same`` when it repeats the DPI last known for that
+mouse, as a wireless mouse waking from its own sleep does.  Neither is a button
+press.  The DPI last known is the one in its last report; a ``get_dpi`` a client
+made anyway only counts until the first report, and again after a write of
+ours.  While a clutch is held, ``get_dpi`` may answer with the stage's DPI and
+not the clutch's: taken for the last one, it would make the report of letting
+go look like a repeat.
 
 Reading it is passive: nothing is sent to the mouse, and the mouse stays in
 normal mode.  Driver mode would hand its DPI and profile buttons to the host
@@ -43,6 +47,9 @@ IDLE = 10.0
 HOST_ECHO = 0.3
 #: Seconds before a mouse whose readers all failed is opened again.
 REOPEN = 3.0
+#: The longest a client may have its question wait for an event; under IDLE, so
+#: the mice stay read meanwhile.
+MAX_WAIT = 5.0
 
 #: Device calls that change the DPI the mouse reports.
 DPI_WRITES = frozenset({'set_dpi', 'set_dpi_stages', 'set_active_onboard_profile', 'restore'})
@@ -95,6 +102,8 @@ class OsdWatch:
         self._wall = wall
         self.idle = idle
         self._lock = threading.RLock()
+        #: Told of every event, for the calls that wait for one.
+        self._arrived = threading.Condition(self._lock)
         # One opening at a time: the RPC threads and the hot-plug poll all sync.
         self._opening = threading.Lock()
         self._events: deque = deque(maxlen=RING)
@@ -108,20 +117,27 @@ class OsdWatch:
         self._writes: dict = {}
         #: serial -> the DPI it was last known to have, ``(x, y)``.
         self._last: dict = {}
+        #: Serials whose last known DPI the mouse itself reported.
+        self._reported: set = set()
 
     # -- what clients see ----------------------------------------------------
-    def events(self, since: Optional[int] = None) -> dict:
+    def events(self, since: Optional[int] = None, wait: float = 0.0) -> dict:
         """DPI changes after ``since``: ``{seq, events: [{seq, serial, kind, x, y,
         time, host, same}]}``.  A first call, without ``since``, only gets ``seq``, so a
-        client does not show a change made before it looked.  Every call keeps
-        the mice read for :data:`IDLE` seconds more."""
+        client does not show a change made before it looked.  With nothing new, the
+        answer may take up to `wait` seconds, and comes as soon as there is.
+        Every call keeps the mice read for :data:`IDLE` seconds more."""
         with self._lock:
             self._asked = self._clock()
         self.sync()
         with self._lock:
-            seq = self._seq
             if since is None:
-                return {'seq': seq, 'events': []}
+                return {'seq': self._seq, 'events': []}
+            if wait > 0:
+                # stop() forgets who asked, which ends the wait as well.
+                self._arrived.wait_for(lambda: self._seq > since or self._asked is None,
+                                       min(wait, MAX_WAIT))
+            seq = self._seq
             return {'seq': seq, 'events': [dict(e) for e in self._events if e['seq'] > since]}
 
     def host_wrote(self, serial: str) -> None:
@@ -129,17 +145,19 @@ class OsdWatch:
         follows is tagged ``host`` rather than taken for a button press."""
         with self._lock:
             self._writes[serial] = self._clock()
+            self._reported.discard(serial)
 
     def dpi_read(self, serial: str, dpi) -> None:
         """A client read `serial`'s DPI.  Nothing is sent for this: it is the
         answer to a call made anyway, kept so a report that repeats it is
-        tagged ``same``."""
+        tagged ``same``.  What the mouse reported itself is not replaced."""
         try:
             x, y = (int(v) for v in dpi)
         except (TypeError, ValueError):
             return
         with self._lock:
-            self._last[serial] = (x, y)
+            if serial not in self._reported:
+                self._last[serial] = (x, y)
 
     @property
     def watching(self) -> list:
@@ -188,11 +206,16 @@ class OsdWatch:
 
     def stop(self) -> None:
         with self._lock:
+            self._asked = None
             for serial in list(self._watches):
                 self._close(serial)
+            self._arrived.notify_all()
 
     def _close(self, serial: str) -> None:
         watch = self._watches.pop(serial, None)
+        # It may change its DPI while nobody reads: what it said last is no
+        # better than what it answers next.
+        self._reported.discard(serial)
         if watch is not None:
             watch.stop.set()
 
@@ -268,7 +291,9 @@ class OsdWatch:
             # A wireless mouse waking from its own sleep reports the DPI it had.
             same = self._last.get(serial) == tuple(dpi)
             self._last[serial] = tuple(dpi)
+            self._reported.add(serial)
             self._seq += 1
             self._events.append({'seq': self._seq, 'serial': serial, 'kind': 'dpi',
                                  'x': dpi[0], 'y': dpi[1], 'time': self._wall(),
                                  'host': host, 'same': same})
+            self._arrived.notify_all()
