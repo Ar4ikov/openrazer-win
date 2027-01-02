@@ -95,14 +95,14 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
-- **BlackShark V2 HyperSpeed: sidetone can be heard on firmware v1.6.11.0, and
-  a headset that is off shows as off at once.** On that firmware the headset
+- **BlackShark V2 HyperSpeed: another try at sidetone on firmware v1.6.11.0,
+  and a headset that is off shows as off at once.** On that firmware the headset
   plays sidetone only while its microphone is open, as upstream pull request
   [openrazer/openrazer#3047](https://github.com/openrazer/openrazer/pull/3047)
   found. While sidetone is on, the daemon now keeps the headset's microphone
   open, so Windows shows its microphone indicator; nothing is recorded or saved.
   Whether the headset is on comes from the receiver's link register, which a
-  contributor read on the headset. The sound itself still needs a listen
+  contributor read on the headset. Nobody has listened for the sidetone yet
   ([#5](https://github.com/Ar4ikov/openrazer-win/issues/5),
   [#7](https://github.com/Ar4ikov/openrazer-win/issues/7)).
 - **The low-battery warning no longer takes the keyboard from the program you
@@ -110,6 +110,8 @@ uses [semantic versioning](https://semver.org/).
 - **Huntsman V3 Pro TKL: lighting reaches the onboard profile in use**, and its
   brightness can be read. Studio no longer draws a number pad on it or on the
   Huntsman V3 HE Magnetic.
+- **A headset's drawing names its ears in Studio's language**, not always in
+  English.
 - **Sensor rotation stays on when it is switched on at 0°**, so the slider under
   it can be reached (Basilisk V4 Pro and Viper V4 Pro).
 - **`openrazer-win headset eq -3,0,…` works as the help says.** A curve that

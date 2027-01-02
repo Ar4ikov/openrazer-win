@@ -369,6 +369,11 @@ def test_restoring_arms_the_capture_when_sidetone_is_already_on(headset):
     device.restore()
     assert capture.running
     assert (Command.SIDETONE_LEVEL, b'\x04') in writes(fake)
+    # After the PC slept: the old stream is let go and the level written again.
+    fake.headset.requests.clear()
+    device.restore()
+    assert (capture.starts, capture.stops) == (2, 1) and capture.running
+    assert (Command.SIDETONE_LEVEL, b'\x04') in writes(fake)
 
 
 def test_the_sidetone_capture_is_skipped_without_a_headset_microphone():

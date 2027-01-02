@@ -374,9 +374,12 @@ class BlackSharkDevice:
     def restore(self) -> None:
         """Its settings live in the headset itself.  The one thing to re-arm
         here is the quiet capture that lets firmware v1.6.11.0 play sidetone
-        when the headset already has it switched on."""
+        when the headset already has it switched on.  It is opened anew: this
+        is called after the PC slept too, and a stream opened before that may
+        be dead without saying so."""
         if self._capture is None:
             return
+        self._capture.stop()
         try:
             if not self.is_headset_connected() or not self._read(Command.SIDETONE):
                 return
