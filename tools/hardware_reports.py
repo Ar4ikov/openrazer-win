@@ -41,7 +41,12 @@ REPORTS: dict = {
     0x0552: {'status': 'works', 'refs': (21, 57),  # Barracuda X (2022)
              'note': 'The receiver can go quiet after a long idle; the 1.7.4 fix waits for '
                      'a check.'},
-    0x00A4: {'status': 'works', 'refs': (22,)},  # Mouse Dock Pro
+    0x00A4: {'status': 'works', 'refs': (22, 80),  # Mouse Dock Pro
+             'note': 'A contributor checked it with a Basilisk V3 Pro paired to it.'},
+    0x00AB: {'status': 'works', 'refs': (59, 80),  # Basilisk V3 Pro, receiver
+             'note': 'Through a Mouse Dock Pro too: battery, DPI and lighting.'},
+    0x02C9: {'status': 'works', 'refs': (69, 70),  # BlackWidow V4 Low-profile HyperSpeed, receiver
+             'note': 'Checked by a contributor on their own keyboard.'},
     0x007B: {'status': 'works', 'refs': (24,)},  # Viper Ultimate, receiver
     0x005F: {'status': 'works', 'refs': (20,)},  # DeathAdder 2000
     0x0016: {'status': 'works', 'refs': (29,),  # DeathAdder 3.5G
@@ -51,8 +56,13 @@ REPORTS: dict = {
              'note': 'Checked by a contributor on their own keyboard.'},
 
     # -- partly ----------------------------------------------------------------
-    0x0565: {'status': 'partly', 'refs': (5,),  # BlackShark V2 HyperSpeed, receiver
-             'note': "Hearing your own voice did not work; the 1.6.8 fix waits for a check."},
+    0x0565: {'status': 'partly', 'refs': (5, 7, 87),  # BlackShark V2 HyperSpeed, receiver
+             'note': "Hearing your own voice did not work; the 1.8.1 fix waits for a check."},
+    0x00E6: {'status': 'partly', 'refs': (86,),  # Viper V4 Pro, receiver
+             'note': "Sensor, buttons and receiver read on a contributor's mouse; changing them "
+                     'waits for a check.'},
+    0x00B9: {'status': 'partly', 'refs': (60,),  # Basilisk V3 X HyperSpeed
+             'note': 'Its DPI change shows on screen; no report feature by feature.'},
     0x0040: {'status': 'partly', 'refs': (42, 43),  # Naga 2014
              'note': "Lighting works; the 12 side keys and the wheel's tilt can't be "
                      'remapped on Windows.'},
@@ -67,8 +77,18 @@ REPORTS: dict = {
 
     # -- a fix shipped, the owner has not said ---------------------------------
     0x0555: {'status': 'pending', 'refs': (32,)},  # BlackShark V2 Pro (2023)
+    0x0577: {'status': 'pending', 'refs': (39,)},  # BlackShark V3 Pro, receiver
+    0x0576: {'status': 'pending', 'refs': (39,)},  # BlackShark V3 Pro, cable
+    0x0A55: {'status': 'pending', 'refs': (72,)},  # BlackShark V3 Pro for Xbox, receiver
+    0x0A58: {'status': 'pending', 'refs': (68,),  # BlackShark V3 for Xbox
+             'note': 'Only read from until an owner confirms that it answers.'},
     0x0550: {'status': 'pending', 'refs': (78,)},  # Barracuda X (2022), the other receiver
     0x0549: {'status': 'pending', 'refs': (77,)},  # Kraken V3
+    0x00F1: {'status': 'pending', 'refs': (73,)},  # Mouse Dock V2 Pro
+    0x02D0: {'status': 'pending', 'refs': (67, 71)},  # Huntsman V3 Pro Tenkeyless 8KHz
+    0x02E6: {'status': 'pending', 'refs': (66,),  # Huntsman V3 Pro Low-profile TKL 8KHz
+             'note': 'Taken to work like the Huntsman V3 Pro Tenkeyless 8KHz.'},
+    0x02CC: {'status': 'pending', 'refs': (69, 70)},  # BlackWidow V4 Low-profile HyperSpeed, cable
     0x0277: {'status': 'pending', 'refs': (11,)},  # Pro Type Ultra, cable
     0x027B: {'status': 'pending', 'refs': (11,)},  # Pro Type Ultra, receiver
     0x0203: {'status': 'pending', 'refs': (1,),  # BlackWidow Chroma

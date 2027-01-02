@@ -75,11 +75,20 @@ FEATURES = (
 _PATCH_PID = re.compile(r'^\+\s*USB_PID\s*=\s*0x([0-9A-Fa-f]{4})\s*$', re.MULTILINE)
 
 
+def own_patches() -> set:
+    """Product ids added by this project's own patches, ``zz-local-*.patch``."""
+    found = set()
+    for path in glob.glob(os.path.join(PATCHES, 'zz-local-*.patch')):
+        with open(path, encoding='utf-8') as handle:
+            found.update(int(pid, 16) for pid in _PATCH_PID.findall(handle.read()))
+    return found
+
+
 def upstream_prs() -> dict:
     """Product id -> number of the open upstream pull request it comes from.
 
     Each ``openrazer-NNNN-*.patch`` in ``tools/upstream_patches`` is that pull
-    request; the patches of this project's own (``zz-local-*``) add no device.
+    request.
     """
     found = {}
     for path in sorted(glob.glob(os.path.join(PATCHES, 'openrazer-*.patch'))):
@@ -240,7 +249,7 @@ def build(devices_path: Optional[str] = None, recipes_path: Optional[str] = None
             keys = json.load(handle)
     found = devices(database, recipes)
     prs = upstream_prs()
-    local = {int(device['pid']) for device in LOCAL_DEVICES}
+    local = {int(device['pid']) for device in LOCAL_DEVICES} | own_patches()
     rows = [row(entry, found[entry.pid], prs, local, keys) for entry in database]
     rows.sort(key=lambda item: (item['t'], item['n']))
 

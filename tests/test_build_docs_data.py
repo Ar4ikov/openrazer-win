@@ -85,6 +85,7 @@ def test_origins(table):
     rows = by_pid(table)
     assert rows['00e2']['o'] == 'pr' and rows['00e2']['u'] == 2975
     assert rows['0565']['o'] == 'local'
+    assert rows['02e6']['o'] == 'local'      # a patch of our own, not upstream's
     assert rows['0203']['o'] == 'upstream'
 
 
