@@ -126,6 +126,9 @@ def _configure_prototypes() -> None:
     _hid.HidD_GetFeature.argtypes = [HANDLE, ctypes.c_void_p, ctypes.c_ulong]
     _hid.HidD_GetFeature.restype = BOOLEAN
 
+    _hid.HidD_GetInputReport.argtypes = [HANDLE, ctypes.c_void_p, ctypes.c_ulong]
+    _hid.HidD_GetInputReport.restype = BOOLEAN
+
     _hid.HidD_SetOutputReport.argtypes = [HANDLE, ctypes.c_void_p, ctypes.c_ulong]
     _hid.HidD_SetOutputReport.restype = BOOLEAN
 
@@ -228,6 +231,20 @@ class Win32HidHandle:
         buffer[0] = bytes((report_id,))
         if not _hid.HidD_GetFeature(self._handle, buffer, length):
             raise HidError('HidD_GetFeature failed: WinError {0}'.format(
+                ctypes.get_last_error()))
+        return bytes(buffer.raw[:length])
+
+    def get_input_report(self, length: int, report_id: int = 0x00) -> bytes:
+        """Ask for an input report over the control pipe (GET_REPORT).
+
+        Not what :class:`Win32InputReader` reads: those are the reports a
+        device sends of its own accord on its interrupt endpoint.  `length` is
+        what the collection declares for input.
+        """
+        buffer = ctypes.create_string_buffer(length)
+        buffer[0] = bytes((report_id,))
+        if not _hid.HidD_GetInputReport(self._handle, buffer, length):
+            raise HidError('HidD_GetInputReport failed: WinError {0}'.format(
                 ctypes.get_last_error()))
         return bytes(buffer.raw[:length])
 

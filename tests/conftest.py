@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _SCRATCH = __import__('tempfile').mkdtemp(prefix='openrazer-win-tests-')
 os.environ['LOCALAPPDATA'] = _SCRATCH
 
-from openrazer_win.core.barracuda import BarracudaDevice  # noqa: E402
+from openrazer_win.core.barracuda import build as build_barracuda  # noqa: E402
 from openrazer_win.core.blackshark import BlackSharkDevice  # noqa: E402
 from openrazer_win.core import blackshark_v3 as core_v3  # noqa: E402
 from openrazer_win.core.blackshark_v3x import BlackSharkV3XDevice  # noqa: E402
@@ -183,7 +183,7 @@ def make_device(pid, persistence, *, argb=False):
     if pid in barracuda.PRODUCT_IDS:
         fake = FakeRazerDevice(pid, meta.name, headset=True)
         channel = TunnelChannel(FakeHidBackend([fake]), fake.headset_info, timeout=0.05)
-        return BarracudaDevice(meta, channel, persistence), fake
+        return build_barracuda(meta, channel, persistence), fake
     params = recipes.transport_params(meta.driver, meta.pid)
     fake = FakeRazerDevice(pid, meta.name, interface=params.get('index') or 0,
                            argb=argb)

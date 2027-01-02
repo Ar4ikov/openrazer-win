@@ -519,14 +519,38 @@ class FakeHeadsetV3:
 
 
 class FakeBarracuda:
-    """A Barracuda X's receiver, the headset behind it, and their way of answering."""
+    """A Barracuda X's receiver, the headset behind it, and their way of answering.
+
+    With :data:`barracuda.CHECKED` it is the 1532:0550 one.  That one leaves
+    everything but its route and the headset's registers unanswered: nobody
+    has said what it does with the rest, so nothing may depend on it.
+    """
 
     #: The play/pause button going down, on the report it has to itself.
     MEDIA_PRESS = bytes((0x02, 0x00, 0x02, 0x00, 0x00))
     #: The transport status with a headset linked, as one gave it.
     TRANSPORT = 0x1B
 
-    def __init__(self, emit=None):
+    def __init__(self, emit=None, framing=barracuda.PLAIN):
+        self.framing = framing
+        self._checked = framing is barracuda.CHECKED
+        #: The play/pause button of this receiver.  Report 2 is taken on the
+        #: 0550, whose button is on a three-byte report; its id is a guess.
+        self.media_press = bytes((0x01, 0x02, 0x00)) if self._checked else self.MEDIA_PRESS
+        #: What the next writes are answered with when asked for; those that
+        #: are not taken go no further.  Taken, once there are none left, and
+        #: ``None`` for a GET_REPORT that fails.
+        self.statuses: list = []
+        self._status: Optional[int] = None
+        #: Every report written to the 0550 one, as it came.
+        self.written: list = []
+        #: Put all the frames of an answer in one report, as it was captured.
+        self.joined = False
+        #: Acknowledge being told to pass requests on with no headset there.
+        #: Not known, so both have to work.
+        self.acks_when_off = True
+        #: What a report is filled up with after its last byte that counts.
+        self._left_over = bytes(barracuda.REPORT_SIZE)
         #: Where what it says unasked goes: the queue of input reports.
         self._emit = emit or (lambda report: None)
         self._switched_on = True
@@ -580,8 +604,14 @@ class FakeBarracuda:
             return
         self._switched_on = value
         # The receiver says so at once, twice over.
-        self._emit(self.report(self._link_frame(barracuda.Link.GET_LINK, int(value))))
-        self._emit(self.report(self.notification(barracuda.Register.LINK, int(value))))
+        if not self._checked:
+            self._emit(self.report(self._link_frame(barracuda.Link.GET_LINK, int(value))))
+        self._emit(self._pack(self.notification(barracuda.Register.LINK, int(value))))
+
+    def change(self, register: int, value: int) -> None:
+        """The battery or the cable changes, and the headset says so unasked."""
+        self.registers[register] = bytes((value,))
+        self._emit(self._pack(self.notification(register, value)))
 
     # -- frames --------------------------------------------------------------
     def _frame(self, family: int, data: bytes) -> bytes:
@@ -599,19 +629,33 @@ class FakeBarracuda:
     @staticmethod
     def report(chunk: bytes) -> bytes:
         """One input report carrying `chunk` of the stream."""
-        return (bytes((barracuda.REPORT_ID, 0x80, len(chunk))) + chunk).ljust(
+        return (bytes((barracuda.PLAIN.report_id, 0x80, len(chunk))) + chunk).ljust(
             barracuda.REPORT_SIZE, b'\x00')
+
+    def _pack(self, chunk: bytes) -> bytes:
+        """As :meth:`report`, in this receiver's own way.
+
+        The 0550 one does not clear what the last report left behind
+        (battery-hub issue #120).
+        """
+        if not self._checked:
+            return self.report(chunk)
+        head = bytes((self.framing.report_id, len(chunk))) + chunk
+        self._left_over = head + self._left_over[len(head):]
+        return self._left_over
 
     def _reports(self, frames: list) -> list:
         reports = list(self.before_reply) if frames else []
+        if self.joined and frames:
+            return reports + [self._pack(b''.join(frames))]
         for frame in frames:
             if self.split:
                 # Inside the header, where a careless reader would trip.
-                reports.append(self.report(frame[:7]))
+                reports.append(self._pack(frame[:7]))
                 reports.extend(self.inside_reply)
-                reports.append(self.report(frame[7:]))
+                reports.append(self._pack(frame[7:]))
             else:
-                reports.append(self.report(frame))
+                reports.append(self._pack(frame))
         return reports
 
     # -- answering -----------------------------------------------------------
@@ -621,17 +665,28 @@ class FakeBarracuda:
 
     def write(self, data: bytes) -> list:
         """The input reports that `data`, written to the interrupt endpoint, draws."""
-        if (len(data) != barracuda.REPORT_SIZE or data[0] != barracuda.REPORT_ID
-                or data[1] != 0x80 or data[3:5] != b'\x50\x41'):
+        header = self.framing.header
+        if (len(data) != barracuda.REPORT_SIZE or data[0] != self.framing.report_id
+                or data[1] != 0x80 or data[header:header + 2] != b'\x50\x41'):
             raise HidError('bad Barracuda report')
-        family, sequence = data[5], data[6]
-        start = 9 if family == barracuda.Family.DIAG else 8
-        length = data[7] | (data[8] << 8 if start == 9 else 0)
-        if data[2] != start + length - 3:
+        if self._checked:
+            self.written.append(bytes(data))
+            if self._crc(data) != data[3] | data[4] << 8:
+                raise HidError('bad Barracuda checksum')
+            self._status = self.statuses.pop(0) if self.statuses else self.framing.TAKEN
+            if self._status is not None and self._status != self.framing.TAKEN:
+                return []
+        frame = data[header:header + data[2]]
+        family, sequence = frame[2], frame[3]
+        start = 6 if family == barracuda.Family.DIAG else 5
+        length = frame[4] | (frame[5] << 8 if start == 6 else 0)
+        if data[2] != start + length or any(data[header + data[2]:]):
             raise HidError('bad Barracuda report length')
-        payload = bytes(data[start:start + length])
+        payload = bytes(frame[start:start + length])
         self.requests.append((family, payload))
         if self.asleep or not payload or (family, payload[0]) in self.silent:
+            return []
+        if self._checked and not self._answers(family, payload):
             return []
         if family == barracuda.Family.LINK:
             return self._reports(self._link(sequence, payload))
@@ -642,6 +697,29 @@ class FakeBarracuda:
         if family == barracuda.Family.CUSTOMER:
             return self._reports(self._customer(payload))
         return []
+
+    def get_input(self, length: int, report_id: int) -> bytes:
+        """A GET_REPORT for input: whether the 0550 receiver took the last write."""
+        if not self._checked or self._status is None or report_id != self.framing.report_id:
+            raise HidError('nothing to say about the last write')
+        return bytes((report_id, self._status)).ljust(length, b'\x00')
+
+    @staticmethod
+    def _crc(data: bytes) -> int:
+        """CRC-16/XMODEM bit by bit, to check the port's rather than use it."""
+        crc = 0
+        for byte in bytes(data[:3]) + b'\x00\x00' + bytes(data[5:]):
+            crc ^= byte << 8
+            for _ in range(8):
+                crc = (crc << 1 ^ (0x1021 if crc & 0x8000 else 0)) & 0xFFFF
+        return crc
+
+    def _answers(self, family: int, payload: bytes) -> bool:
+        """Whether the 0550 receiver is known to answer that."""
+        if family == barracuda.Family.CUSTOMER:
+            return True
+        return (family == barracuda.Family.LINK and payload[0] == barracuda.Link.SET_ROUTE
+                and (self._switched_on or self.acks_when_off))
 
     def _ack(self, family: int, sequence: int, status: int = 0, result: bytes = b'') -> bytes:
         if self.force_status is not None:
@@ -673,6 +751,11 @@ class FakeBarracuda:
     def _customer(self, payload: bytes) -> list:
         # Nothing answers unless the receiver passes it on and there is a
         # headset to pass it to; and the headset is never acknowledged.
+        link = barracuda.Register.LINK
+        if self._checked and self.route == barracuda.ROUTE_REMOTE and payload == (
+                barracuda.get(link)):
+            return [self._frame(barracuda.Family.CUSTOMER,
+                                bytes((link, 0x01, 0x01, int(self._switched_on))))]
         if self.route != barracuda.ROUTE_REMOTE or not self._switched_on:
             return []
         if len(payload) < 3 or payload[1] != 0 or len(payload) != 3 + payload[2]:
@@ -834,6 +917,14 @@ class FakeHidHandle:
             return
         raise HidError('no interrupt OUT endpoint on this collection')
 
+    def get_input_report(self, length: int, report_id: int = 0x00) -> bytes:
+        """A GET_REPORT for input, which only a 0550 Barracuda X answers here."""
+        if self._closed:
+            raise HidError('handle is closed')
+        if self.info is self._device.headset_info and hasattr(self._device.headset, 'get_input'):
+            return self._device.headset.get_input(length, report_id)
+        raise HidError('no such input report on this collection')
+
     def get_feature_report(self, length: int, report_id: int = 0x00) -> bytes:
         if self._closed:
             raise HidError('handle is closed')
@@ -926,6 +1017,8 @@ class FakeRazerDevice:
             product_id=product_id,
             interface=(0 if v3x else blackshark_v3.INTERFACE if v3
                        else blackshark.INTERFACE),
+            # As its owner's `doctor` has it (issue #78); col01 is the button's.
+            collection=2 if product_id == barracuda.PID_WIRELESS_CHECKED else None,
             usage_page=0xFF82 if v3x else 0xFF00 if (tunnel or v2pro) else blackshark.USAGE_PAGE,
             usage=0x0001,
             feature_length=blackshark_v3x.REPORT_SIZE if v3x else 0,
@@ -953,7 +1046,8 @@ class FakeRazerDevice:
         elif headset and v3:
             self.headset = FakeHeadsetV3(self.input_reports.put, product_id)
         elif headset and tunnel:
-            self.headset = FakeBarracuda(self.input_reports.put)
+            self.headset = FakeBarracuda(self.input_reports.put,
+                                         barracuda.FRAMINGS[product_id])
         elif headset and v2pro:
             self.headset = FakeBlackSharkV2Pro()
         elif headset:

@@ -793,6 +793,7 @@ def cmd_battery(args) -> int:
             if not device.has('battery'):
                 continue
             found = True
+            _read_afresh(device)
             print('{0}: {1}%{2}'.format(
                 device.name, device.battery_level,
                 ' (charging)' if device.is_charging else ''))
@@ -1011,7 +1012,18 @@ def _show_buttons(name: str, found: dict) -> None:
         print('  no buttons listed')
 
 
+def _read_afresh(device) -> None:
+    """Have a headset asked now that is otherwise asked once a minute.
+
+    The daemon answers Studio's polling from what it read last; whoever types a
+    command wants to know how things stand.
+    """
+    if device.capabilities.get('cached_readings'):
+        device._call('refresh_readings')
+
+
 def _show_headset(device) -> None:
+    _read_afresh(device)
     audio = device.audio
     print(device.name)
     if not audio['connected']:

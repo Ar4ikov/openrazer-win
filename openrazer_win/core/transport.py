@@ -530,16 +530,25 @@ class FeatureChannel:
             self._close()
 
 
+class ReportNotTaken(HidError):
+    """A Barracuda X's receiver did not say it took the report written to it."""
+
+
 class TunnelChannel:
     """Requests written to the interrupt endpoint, answered with a stream of frames.
 
     The Barracuda X's receiver cuts what it says into input reports; they are
     put back together here, and whoever asked is shown each frame in turn until
-    one is the answer.
+    one is the answer.  How a frame goes into a report depends on which of its
+    receivers it is: :data:`barracuda.FRAMINGS`.
     """
 
     #: As many reports left over from before as are thrown away at a time.
     _STALE = 64
+    #: How often a busy receiver is written the same report, and how long after
+    #: one another.  nightdevx/barracuda-x-battery and others use these.
+    _WRITES = 5
+    BUSY_WAIT = 0.05
 
     def __init__(self, backend, info: HidDeviceInfo, timeout: float = 1.5):
         self._backend = backend
@@ -549,7 +558,12 @@ class TunnelChannel:
         self._lock = threading.Lock()
         self._writer = None
         self._reader = None
-        self._frames = barracuda.Reassembler()
+        self.framing = barracuda.FRAMINGS.get(info.product_id, barracuda.PLAIN)
+        self._frames = barracuda.Reassembler(self.framing)
+        #: How many requests have been begun to be written, answered or not.
+        self.begun = 0
+        #: Shown every frame that arrives, the answer or not, when set.
+        self.listener = None
         #: What went out and came back lately, for ``openrazer-win headset trace``:
         #: nobody here has the headset, so this is how its owner can show it.
         self.trace: collections.deque = collections.deque(maxlen=TRACE_LENGTH)
@@ -579,13 +593,11 @@ class TunnelChannel:
                     self._reader = self._backend.open_input(self.info)
                 if self._writer is None:
                     self._writer = self._backend.open(self.info)
-                for _ in range(self._STALE):
-                    if self._reader.read(0) is None:
-                        break
+                self._drain()
                 self._frames.reset()
-                self._remember('>', report[:3 + report[2]].hex(' '))
-                self._writer.write_output_report(
-                    report.ljust(self.info.output_length, b'\x00'))
+                self._remember('>', self.framing.used(report).hex(' '))
+                self.begun += 1
+                self._write(report)
                 deadline = time.monotonic() + self.timeout
                 while True:
                     left = deadline - time.monotonic()
@@ -595,15 +607,78 @@ class TunnelChannel:
                     answer = self._reader.read(left)
                     if answer is None:
                         continue
+                    answers = []
+                    # Each frame of the report, and not only up to the answer:
+                    # one may carry an answer and some news behind it.
                     for frame in self._frames.feed(answer):
                         self._remember('<', frame.hex(' '))
-                        result = accept(frame)
-                        if result is not None:
-                            return result
+                        if self.listener is not None:
+                            self.listener(frame)
+                        if not answers:
+                            result = accept(frame)
+                            if result is not None:
+                                answers.append(result)
+                    if answers:
+                        return answers[0]
+            except ReportNotTaken:
+                # Said by the receiver, or by nobody: the handles are good, and
+                # if they are not the next write will say so.
+                raise
             except (HidError, OSError):
                 # The receiver was pulled out, say.  Start afresh next time.
                 self._close()
                 raise
+
+    def _drain(self) -> None:
+        """Empty the queue of reports; nothing in it answers what is asked next."""
+        for _ in range(self._STALE):
+            report = self._reader.read(0)
+            if report is None:
+                break
+            if self.listener is not None:
+                for frame in self._frames.feed(report):
+                    self._remember('<', frame.hex(' '))
+                    self.listener(frame)
+
+    def hear(self) -> None:
+        """Show the listener what has come in since the last request.
+
+        Nothing is sent, and nothing is opened: a receiver nobody has asked
+        anything yet is not being listened to.
+        """
+        with self._lock:
+            if self._reader is None:
+                return
+            try:
+                self._drain()
+            except (HidError, OSError):
+                self._close()
+
+    def _write(self, report: bytes) -> None:
+        """Write one report and, for a receiver that says so, see that it was taken."""
+        padded = report.ljust(self.info.output_length, b'\x00')
+        if not self.framing.needs_ack:
+            self._writer.write_output_report(padded)
+            return
+        for attempt in range(self._WRITES):
+            if attempt:
+                time.sleep(self.BUSY_WAIT)
+            self._writer.write_output_report(padded)
+            try:
+                status = self._writer.get_input_report(self.info.input_length,
+                                                       self.framing.report_id)
+            except (HidError, OSError) as error:
+                self._remember('--', 'not said whether taken: {0}'.format(error))
+                raise ReportNotTaken('the receiver did not say whether it took the '
+                                     'request: {0}'.format(error)) from error
+            if status[:2] == bytes((self.framing.report_id, self.framing.TAKEN)):
+                self._remember('--', 'taken')
+                return
+            if status[:2] != bytes((self.framing.report_id, self.framing.BUSY)):
+                self._remember('--', 'not taken: {0}'.format(status[:8].hex(' ')))
+                raise ReportNotTaken('the receiver would not take the request')
+            self._remember('--', 'busy')
+        raise ReportNotTaken('the receiver stayed busy')
 
     def _close(self) -> None:
         for attribute in ('_writer', '_reader'):

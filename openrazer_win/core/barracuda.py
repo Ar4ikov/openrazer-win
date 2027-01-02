@@ -25,7 +25,7 @@ from ..protocol import barracuda as protocol
 from ..protocol.barracuda import Family, Link, Register
 from .device import DeviceError
 from .persistence import Persistence
-from .transport import TunnelChannel
+from .transport import ReportNotTaken, TunnelChannel
 
 logger = logging.getLogger(__name__)
 
@@ -190,9 +190,15 @@ class BarracudaDevice:
         """
         self._sequence = protocol.next_sequence(self._sequence)
         sequence = self._sequence
-        report = protocol.request(family, sequence, payload)
+        report = protocol.request(family, sequence, payload, self.channel.framing)
         try:
             return self.channel.exchange(report, lambda frame: accept(sequence, frame))
+        except ReportNotTaken as error:
+            # Only the 0550 receiver says.  A receiver that does not take what
+            # it is given is at fault itself, whatever the headset is doing;
+            # that this tells the two apart is inferred, not reported.
+            self.channel_note(str(error))
+            raise self._gone_silent() from error
         except (HidError, OSError) as error:
             raise DeviceError('{0}: {1}'.format(self.name, error)) from error
         except protocol.ProtocolError as error:
@@ -379,6 +385,10 @@ class BarracudaDevice:
                        self.name)
         return False
 
+    def _read(self, work: Callable, settings: bool = True):
+        """Do `work`, which only reads, as :meth:`_with_headset`."""
+        return self._with_headset(work, settings)
+
     def _get(self, register: int) -> bytes:
         """Read a register.  Only inside :meth:`_with_headset`."""
         value = self._request(
@@ -431,18 +441,18 @@ class BarracudaDevice:
 
     # -- power -------------------------------------------------------------
     def get_battery_level(self) -> int:
-        return self._with_headset(lambda: self._byte(
+        return self._read(lambda: self._byte(
             Register.BATTERY, 'battery level', range(protocol.BATTERY_MAX + 1)),
             settings=False)
 
     def is_charging(self) -> bool:
         """Whether its cable is in, which is all it says: not when it is full."""
-        return bool(self._with_headset(lambda: self._byte(
+        return bool(self._read(lambda: self._byte(
             Register.CHARGING, 'charging state', (0, 1)), settings=False))
 
     def get_idle_time(self) -> int:
         """Seconds before it switches itself off; 0 means it never does."""
-        return 60 * self._with_headset(lambda: self._byte(
+        return 60 * self._read(lambda: self._byte(
             Register.IDLE_MINUTES, 'sleep timer', range(256)))
 
     def set_idle_time(self, seconds: int) -> None:
@@ -470,7 +480,7 @@ class BarracudaDevice:
                     Register.DO_NOT_DISTURB, 'do-not-disturb state', (0, 1))),
             }
         try:
-            return self._with_headset(read)
+            return self._read(read)
         except HeadsetOff:
             return {'connected': False}
         except ReceiverSilent:
@@ -488,7 +498,7 @@ class BarracudaDevice:
             raise DeviceError('{0}: {1}'.format(self.name, error)) from error
 
     def get_equalizer_preset(self) -> str:
-        return self._with_headset(self._preset)
+        return self._read(self._preset)
 
     def set_equalizer_preset(self, preset: str) -> None:
         if preset not in protocol.EQ_PRESETS:
@@ -504,7 +514,7 @@ class BarracudaDevice:
 
     def get_equalizer_bands(self) -> list:
         """The custom curve, ten bands of -5 to 5."""
-        return self._with_headset(self._bands)
+        return self._read(self._bands)
 
     def set_equalizer_bands(self, gains: Sequence[int]) -> None:
         """Set the custom curve, ten bands of -5 to 5, and switch to it."""
@@ -553,3 +563,254 @@ class BarracudaDevice:
 
     def close(self) -> None:
         self.channel.close()
+
+
+#: How long what the 0550 receiver was last asked is good for.  Each round of
+#: questions has it pass requests on for a moment, and one user of
+#: krisgfx9/Wireless-Device-Battery-Monitor had a headset go mute until both
+#: were restarted with rounds more often than this.  Its author blames the
+#: rounds and allows one a minute; that is not proven, but it costs nothing.
+ROUND_SECONDS = 60.0
+#: How long it is left alone after a round that failed: twice as long after
+#: each, up to this.  The same source.
+ROUND_SECONDS_MAX = 1800.0
+
+
+class BarracudaCheckedDevice(BarracudaDevice):
+    """A Barracuda X on the 1532:0550 receiver.
+
+    The same registers, and another ceremony.  Every tool that has been seen to
+    work with this receiver only tells it to pass requests on, asks, and tells
+    it to stop; nobody has said what it makes of the questions the 0552 one is
+    asked before and after (the link, the transport, where its route is now),
+    so none of them is sent.
+
+    What is read is read in one round and kept, and every getter answers from
+    that; Studio asks for the sound settings every three seconds and for the
+    battery every thirty.  :meth:`refresh_readings`, and everything that sets
+    something, goes to the headset at once.  Between rounds the receiver is
+    only listened to: it says by itself when the battery, the cable or the
+    link changes.
+    """
+
+    _POWER = (Register.BATTERY, Register.CHARGING)
+    _SETTINGS = (Register.EQ_PRESET, Register.EQ_BANDS, Register.DO_NOT_DISTURB,
+                 Register.IDLE_MINUTES)
+
+    def __init__(self, info: DeviceInfo, channel: TunnelChannel,
+                 persistence: Optional[Persistence] = None):
+        super().__init__(info, channel, persistence)
+        channel.listener = self._hear
+        self._clock = time.monotonic
+        #: Register -> what it last held.
+        self._values: dict = {}
+        #: Whether a session is open, and a register is asked for rather than
+        #: looked up.
+        self._live = False
+        #: The next time a getter may open a round, and when the last one ended.
+        self._due = 0.0
+        self._last_round = 0.0
+        self._failures = 0
+        #: Why the last round failed.
+        self._error: Optional[DeviceError] = None
+        #: Somebody has asked for the sound settings since they were last read.
+        #: The battery alone is asked for all day long; they need not be.
+        self._settings_wanted = True
+
+    def capabilities(self) -> dict:
+        capabilities = super().capabilities()
+        # So that the command line, where a person is asking, asks the headset.
+        capabilities['cached_readings'] = True
+        return capabilities
+
+    # -- what it says by itself --------------------------------------------
+    def _hear(self, frame: bytes) -> None:
+        """Take note of a change the headset reports unasked."""
+        said = protocol.notification(frame)
+        if said is None:
+            return
+        register, value = said
+        if register != Register.LINK and register not in self._POWER:
+            return
+        self._values[register] = bytes((value,))
+        if register != Register.LINK or value:
+            # There is a headset: no reason left to wait longer than a minute.
+            # Seen for the battery and the cable; that the link says 1 when it
+            # comes back is inferred from the 0 in battery-hub issue #120.
+            self._failures = 0
+            self._due = min(self._due, self._last_round + ROUND_SECONDS)
+
+    # -- the session -------------------------------------------------------
+    def _pass_on(self, route: int) -> bool:
+        """Tell the receiver where requests go; whether it said it would.
+
+        Its acknowledgment is all there is to go by, see the class.
+        """
+        def accept(sequence: int, frame: bytes) -> Optional[bool]:
+            try:
+                taken = protocol.ack(frame, Family.LINK, sequence)
+            except protocol.ProtocolError:
+                return False
+            return None if taken is None else True
+        return bool(self._request(Family.LINK, (Link.SET_ROUTE, route), accept))
+
+    def _with_headset(self, work: Callable, settings: bool = True):
+        """Do `work` with the receiver passing requests on, whenever that is asked."""
+        with self._lock:
+            try:
+                return self._session(work)
+            except (HeadsetOff, ReceiverSilent) as error:
+                self._failed(error)
+                raise
+
+    def _session(self, work: Callable):
+        begun = self.channel.begun
+        passing = False
+        try:
+            passing = self._pass_on(protocol.ROUTE_REMOTE)
+            if not passing:
+                # No acknowledgment, or a refusal: what nightdevx's tool and
+                # others take for the headset being off.
+                raise self._off()
+            self._live = True
+            if not self._linked():
+                raise self._off()
+            result = work()
+            if self._error is not None:
+                self._catch_up()
+            return result
+        finally:
+            self._live = False
+            if self.channel.begun != begun:
+                # Even if nothing was heard of the first request: it may have
+                # been done all the same.
+                self._stop_passing_on(attempts=2 if passing else 1)
+
+    def _stop_passing_on(self, attempts: int) -> None:
+        for _attempt in range(attempts):
+            try:
+                if self._pass_on(protocol.ROUTE_LOCAL):
+                    return
+            except DeviceError as error:
+                self.channel_note('not set back: {0}'.format(error))
+        # What was read or written is good all the same, and the next session
+        # starts by setting the route in any case.
+        logger.debug('%s: the receiver did not say it went back to answering for itself',
+                     self.name)
+
+    def _linked(self) -> bool:
+        """Whether a headset is linked, which the register says and nothing else.
+
+        Only one capture (LiuYaGuang702's) has it asked for, so no answer is
+        not held against the headset: what is asked next will tell.
+        """
+        try:
+            return self._byte(Register.LINK, 'link state', (0, 1)) == 1
+        except ReceiverSilent:
+            raise
+        except DeviceError as error:
+            self.channel_note('link state: {0}'.format(error))
+            return True
+
+    # -- what was read, and when to read it again --------------------------
+    def _get(self, register: int) -> bytes:
+        """Ask for a register in a session, and look it up outside one."""
+        if self._live:
+            self._values.pop(register, None)
+            value = self._values[register] = super()._get(register)
+            return value
+        if register not in self._values:
+            raise DeviceError('{0} did not answer when asked for register 0x{1:02x}'.format(
+                self.name, register))
+        return self._values[register]
+
+    def _read_all(self, settings: bool) -> None:
+        """Only in a session.  Without a battery level there was no answer at
+        all; of the rest, what is not answered is left for its getter to say."""
+        self._get(Register.BATTERY)
+        registers = self._POWER[1:] + (self._SETTINGS if settings else ())
+        for position, register in enumerate(registers):
+            try:
+                self._get(register)
+            except DeviceError as error:
+                self.channel_note(str(error))
+                # Silence costs the whole wait, so the others are not tried.
+                for other in registers[position:]:
+                    self._values.pop(other, None)
+                break
+
+    def _round(self, settings: bool) -> None:
+        """Read everything at once, and remember how it went."""
+        self._error = None
+        self._settings_wanted = False
+        try:
+            self._with_headset(lambda: self._read_all(settings))
+        except (HeadsetOff, ReceiverSilent):
+            pass        # remembered where it was raised
+        except DeviceError as error:
+            self._failed(error)
+        else:
+            self._succeeded()
+
+    def _catch_up(self) -> None:
+        """A session that worked after a round that did not: read the lot now,
+        rather than go on saying the headset is off for as long as it takes."""
+        try:
+            self._read_all(settings=True)
+        except DeviceError as error:
+            self.channel_note(str(error))
+        else:
+            self._succeeded()
+
+    def _succeeded(self) -> None:
+        self._error = None
+        self._failures = 0
+        self._last_round = self._clock()
+        self._due = self._last_round + ROUND_SECONDS
+        if self._silent:
+            self._silent = False
+            logger.info('%s: the receiver answers again', self.name)
+
+    def _failed(self, error: DeviceError) -> None:
+        now = self._clock()
+        if now >= self._due:
+            # Only for the rounds nobody asked for: someone trying a few times
+            # over must not put off the next by half an hour.
+            self._failures += 1
+        self._error = error
+        self._settings_wanted = True
+        self._last_round = now
+        self._due = now + min(ROUND_SECONDS * 2 ** self._failures, ROUND_SECONDS_MAX)
+
+    def _read(self, work: Callable, settings: bool = True):
+        """Answer from the last round, and have a new one only when it is time."""
+        with self._lock:
+            self.channel.hear()
+            if settings:
+                self._settings_wanted = True
+            if self._clock() >= self._due:
+                self._round(self._settings_wanted)
+            if self._error is not None:
+                raise type(self._error)(str(self._error))
+            if self._values.get(Register.LINK) == b'\x00':
+                raise HeadsetOff('{0} is switched off'.format(self.name))
+            return work()
+
+    def refresh_readings(self) -> None:
+        """Read everything now.  How it went is for the getters to say."""
+        with self._lock:
+            self._round(settings=True)
+
+    def is_headset_connected(self) -> bool:
+        """Whether the headset answered last time, and has not said it left since."""
+        try:
+            return self._read(lambda: True, settings=False)
+        except DeviceError:
+            return False
+
+
+def build(info: DeviceInfo, channel: TunnelChannel,
+          persistence: Optional[Persistence] = None) -> BarracudaDevice:
+    """The device for whichever of its receivers this is."""
+    checked = channel.framing is protocol.CHECKED
+    return (BarracudaCheckedDevice if checked else BarracudaDevice)(info, channel, persistence)

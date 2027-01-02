@@ -21,7 +21,7 @@ from typing import Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from openrazer_win.core.barracuda import BarracudaDevice  # noqa: E402
+from openrazer_win.core.barracuda import build as build_barracuda  # noqa: E402
 from openrazer_win.core.blackshark import BlackSharkDevice  # noqa: E402
 from openrazer_win.core import blackshark_v3 as core_v3  # noqa: E402
 from openrazer_win.core.blackshark_v3x import BlackSharkV3XDevice  # noqa: E402
@@ -102,7 +102,7 @@ def build_device(meta, persistence, recipes) -> Optional[RazerDevice]:
         # A tunnel through its receiver's reports, and nothing to light either.
         fake = FakeRazerDevice(meta.pid, meta.name, headset=True)
         backend.add(fake)
-        return BarracudaDevice(meta, TunnelChannel(backend, fake.headset_info), persistence)
+        return build_barracuda(meta, TunnelChannel(backend, fake.headset_info), persistence)
 
     params = recipes.transport_params(meta.driver, meta.pid)
     fake = FakeRazerDevice(meta.pid, meta.name, interface=params.get('index') or 0,

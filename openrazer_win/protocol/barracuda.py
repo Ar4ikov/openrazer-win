@@ -2,8 +2,7 @@
 
 Not a BlackShark's, though the registers will look familiar.  The headset's
 USB-C receiver is a tunnel: host and headset pass each other *frames*, cut into
-chunks that travel in 64-byte HID reports with id 1 on interface 3.  Each
-report is ``01 80 COUNT`` and then COUNT bytes of the stream.  Requests have to
+chunks that travel in 64-byte HID reports on interface 3.  Requests have to
 leave through the interface's interrupt OUT endpoint -- a SET_REPORT is not
 answered -- and everything the receiver says comes back as input reports::
 
@@ -23,22 +22,29 @@ kernel driver and notes worked the tunnel out on the hardware; the layout of
 the register frames it took from TarikTopalovic/razer-barracuda-2.4-linux.
 Only the default and game presets were tried on a headset there: the rest of
 the registers come from Razer's own software and are as yet unproven over USB.
+
+The headset was sold with two receivers, 1532:0552 and 1532:0550, which pass
+on the same frames in different reports: see :class:`Framing` and
+:class:`CheckedFraming`.  What is said here of 0550 was found by others on
+their own receivers, and nobody here has one: nightdevx/barracuda-x-battery
+(MIT; battery, cable and every setting below), AEmirhannn's
+razer-barracuda-x-linux (facts only; its pull request #1 has each setting
+written and read back), and the captures in LiuYaGuang702's
+Razer-Barracuda-X-Meter (MIT) and in battery-hub issue #120.
 """
 from __future__ import annotations
 
+import binascii
 from typing import Optional, Sequence
 
-#: The receiver; the headset has no data on its own cable.
+#: The receivers; the headset has no data on its own cable.
 PID_WIRELESS = 0x0552
-PRODUCT_IDS = frozenset((PID_WIRELESS,))
+PID_WIRELESS_CHECKED = 0x0550
 
-#: Report 2 on the same interface is the play/pause button.
-REPORT_ID = 0x01
 REPORT_SIZE = 64
 INTERFACE = 3
 
 _TUNNEL = 0x80
-_CHUNK_MAX = REPORT_SIZE - 3
 _HOST = b'\x50\x41'
 _DEVICE = b'\x50\x49'
 
@@ -120,6 +126,107 @@ class ProtocolError(Exception):
     """A reply that says the request failed."""
 
 
+class Framing:
+    """How 1532:0552 puts the stream into reports: ``01 80 COUNT`` and COUNT bytes.
+
+    Report 2 on the same interface is its play/pause button.
+    """
+
+    report_id = 0x01
+    #: How many bytes of a report come before the frame, on the way out.
+    header = 3
+    #: Whether it has to be asked if it took what was written.
+    needs_ack = False
+
+    @property
+    def max_frame(self) -> int:
+        """The longest frame one report takes."""
+        return REPORT_SIZE - self.header
+
+    def wrap(self, frame: bytes) -> bytes:
+        """The report that carries one frame to the receiver."""
+        if len(frame) > self.max_frame:
+            raise ValueError('request too long: {0} bytes, and {1} fit'.format(
+                len(frame), self.max_frame))
+        report = bytearray(REPORT_SIZE)
+        report[0] = self.report_id
+        report[1] = _TUNNEL
+        report[2] = len(frame)
+        report[self.header:self.header + len(frame)] = frame
+        return bytes(report)
+
+    def unwrap(self, report: bytes) -> Optional[bytes]:
+        """The piece of the stream in an input report.
+
+        ``None`` for a report that is not part of the stream, the play/pause
+        button's for one.  ``ValueError`` for one that cannot be right.
+        """
+        if not report or report[0] != self.report_id:
+            return None
+        if len(report) < 2 or report[1] != _TUNNEL:
+            raise ValueError('not a tunnel report')
+        return self._piece(report, 2)
+
+    @staticmethod
+    def _piece(report: bytes, count_at: int) -> bytes:
+        """What the count at `count_at` covers, and none of what follows it."""
+        start = count_at + 1
+        if (len(report) < start or report[count_at] > REPORT_SIZE - start
+                or len(report) < start + report[count_at]):
+            raise ValueError('bad report length')
+        return bytes(report[start:start + report[count_at]])
+
+    def used(self, report: bytes) -> bytes:
+        """The part of an outgoing report that says something, for the trace."""
+        return report[:self.header + report[2]]
+
+
+class CheckedFraming(Framing):
+    """How 1532:0550 does: report 2, with a checksum out and none back.
+
+    Out it is ``02 80 COUNT CRC16`` and the frame, where the checksum is
+    CRC-16/XMODEM over the whole report with its own two bytes zero, low byte
+    first.  In it is ``02 COUNT`` and the stream; what follows COUNT bytes is
+    left over from an earlier report.  After each write the receiver is asked
+    with a GET_REPORT whether it took it: ``02 4F`` is yes and ``02 46`` is
+    busy, send it again.
+
+    From nightdevx/barracuda-x-battery, mehdibouchami's
+    razer-barracuda-x-battery and the log in issue #54 of
+    fuyue521/Wireless-Device-Battery-Monitor-CN, whose bytes this makes again.
+    Others (nanomad/openbarracuda) send no checksum and do not ask, and say
+    that works too; this is the stricter of the two.
+    """
+
+    report_id = 0x02
+    header = 5
+    needs_ack = True
+    TAKEN = 0x4F
+    BUSY = 0x46
+
+    def wrap(self, frame: bytes) -> bytes:
+        report = bytearray(super().wrap(frame))
+        report[3:5] = self.checksum(report)
+        return bytes(report)
+
+    @staticmethod
+    def checksum(report: bytes) -> bytes:
+        """The two bytes that go in the report, whatever is there now."""
+        blank = bytes(report[:3]) + b'\x00\x00' + bytes(report[5:])
+        return binascii.crc_hqx(blank, 0).to_bytes(2, 'little')
+
+    def unwrap(self, report: bytes) -> Optional[bytes]:
+        if not report or report[0] != self.report_id:
+            return None
+        return self._piece(report, 1)
+
+
+PLAIN = Framing()
+CHECKED = CheckedFraming()
+FRAMINGS = {PID_WIRELESS: PLAIN, PID_WIRELESS_CHECKED: CHECKED}
+PRODUCT_IDS = frozenset(FRAMINGS)
+
+
 def next_sequence(sequence: int) -> int:
     """The sequence number after `sequence`."""
     if sequence < SEQUENCE_FIRST or sequence >= SEQUENCE_LAST:
@@ -127,23 +234,18 @@ def next_sequence(sequence: int) -> int:
     return sequence + 1
 
 
-def request(family: int, sequence: int, payload: Sequence[int]) -> bytes:
-    """Build one request, ready to write to the interrupt endpoint."""
+def host_frame(family: int, sequence: int, payload: Sequence[int]) -> bytes:
+    """One request as a frame, before it goes into a report."""
     data = bytes(payload)
     # The one family with a length of two bytes starts its payload a byte later.
-    start = 9 if family == Family.DIAG else 8
-    if start + len(data) > REPORT_SIZE:
-        raise ValueError('request too long: {0} bytes'.format(len(data)))
-    report = bytearray(REPORT_SIZE)
-    report[0] = REPORT_ID
-    report[1] = _TUNNEL
-    report[2] = start + len(data) - 3
-    report[3:5] = _HOST
-    report[5] = family
-    report[6] = sequence & 0xFF
-    report[7] = len(data)
-    report[start:start + len(data)] = data
-    return bytes(report)
+    length = len(data).to_bytes(2 if family == Family.DIAG else 1, 'little')
+    return _HOST + bytes((family, sequence & 0xFF)) + length + data
+
+
+def request(family: int, sequence: int, payload: Sequence[int],
+            framing: Framing = PLAIN) -> bytes:
+    """Build one request, ready to write to the interrupt endpoint."""
+    return framing.wrap(host_frame(family, sequence, payload))
 
 
 def get(register: int) -> bytes:
@@ -166,7 +268,8 @@ class Reassembler:
     something that looks like a header.
     """
 
-    def __init__(self):
+    def __init__(self, framing: Framing = PLAIN):
+        self._framing = framing
         self._frame = bytearray()
         self._expected = 0
 
@@ -177,13 +280,12 @@ class Reassembler:
     def feed(self, report: bytes) -> list:
         """Take one input report; return the frames it completed."""
         frames: list = []
-        if not report or report[0] != REPORT_ID:
-            return frames
-        if (len(report) < 3 or report[1] != _TUNNEL or report[2] > _CHUNK_MAX
-                or len(report) < 3 + report[2]):
+        try:
+            piece = self._framing.unwrap(report)
+        except ValueError:
             self.reset()
             return frames
-        for byte in report[3:3 + report[2]]:
+        for byte in piece or b'':
             self._frame.append(byte)
             used = len(self._frame)
             if used <= 2 and byte != _DEVICE[used - 1]:

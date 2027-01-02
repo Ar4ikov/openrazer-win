@@ -412,6 +412,28 @@ LOCAL_DEVICES = [
         'methods': BARRACUDA_METHODS,
         'transport': 'hid',
     },
+    {
+        # The same headset with the other receiver it was sold with (issue
+        # #78): the same registers in reports of another shape, as
+        # nightdevx/barracuda-x-battery and others found on theirs.  Both say
+        # "Barracuda X" and nothing on the outside tells them apart, so the
+        # product id is in the name.
+        'class_name': 'RazerBarracudaXWireless0550',
+        'name': 'Razer Barracuda X (Wireless, 0550)',
+        'vid': 0x1532,
+        'pid': 0x0550,
+        'type': 'headset',
+        'has_matrix': False,
+        'matrix_dims': None,
+        'dedicated_macro_keys': False,
+        'driver_mode': False,
+        'wave_dirs': [1, 2],
+        'poll_rates': None,
+        'dpi_max': None,
+        'image': None,
+        'methods': BARRACUDA_METHODS,
+        'transport': 'hid',
+    },
 ]
 
 

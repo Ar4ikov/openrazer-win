@@ -17,6 +17,7 @@ from ..protocol import (
 )
 from ..protocol.report import RazerReportError, Status, VENDOR_ID
 from .barracuda import BarracudaDevice
+from .barracuda import build as build_barracuda
 from .blackshark import BlackSharkDevice
 from .blackshark_v2pro import BlackSharkV2ProDevice
 from .blackshark_v3 import BlackSharkV3Device
@@ -465,7 +466,7 @@ class DeviceManager:
                            'reports: %s', meta.name,
                            '; '.join(info.describe() for info in infos))
             return None
-        return BarracudaDevice(meta, TunnelChannel(self.backend, control), self.persistence)
+        return build_barracuda(meta, TunnelChannel(self.backend, control), self.persistence)
 
     # -- accessors ---------------------------------------------------------
     @property
