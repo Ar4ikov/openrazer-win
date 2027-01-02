@@ -304,7 +304,9 @@ def test_a_client_that_leaves_while_it_waits_is_no_error(tmp_path, monkeypatch):
     try:
         with socket.create_connection((server.endpoint.host, server.endpoint.port)) as gone:
             # Reset rather than closed, as when a process ends with an answer unread.
-            gone.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('hh', 1, 0))
+            # Windows has two shorts in this structure, everyone else two ints.
+            linger = struct.pack('hh' if sys.platform == 'win32' else 'ii', 1, 0)
+            gone.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
             gone.sendall(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'osd.events',
                                      'params': {'since': 0, 'wait': 0.3},
                                      'token': server.endpoint.token}).encode() + b'\n')
