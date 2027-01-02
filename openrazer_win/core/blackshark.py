@@ -67,7 +67,7 @@ class BlackSharkDevice:
         #: sidetone (upstream pull request #3047); None on emulated devices.
         self._capture = capture if capture is not None else (
             None if channel.emulated or not self.SIDETONE_NEEDS_CAPTURE
-            else SidetoneCapture())
+            else SidetoneCapture(product_id=info.pid))
 
     # -- identity ----------------------------------------------------------
     @property

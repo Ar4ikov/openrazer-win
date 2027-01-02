@@ -8,9 +8,16 @@ Windows the equivalent is a silent waveIn recording from the headset's own
 capture device, through winmm and the standard library's ctypes, so nothing
 is recorded or saved and no dependency is added.
 
-The stream is skipped on emulated devices and when no capture device with
-"blackshark" in its name is present (the microphone disabled in Windows
-Sound settings, say): sidetone then behaves as it did before.
+The microphone is found by the headset's USB ids in the device interface
+behind it, which a waveIn driver tells with DRV_QUERYDEVICEINTERFACE (mmddk.h;
+Microsoft Learn, "Obtaining a Device Interface Name").  Its name is the second
+choice: waveIn cuts names to 31 characters, and "Headset Microphone (Razer
+BlackShark ..." loses the part that says which headset it is.
+
+The stream is skipped on emulated devices and when the headset has no capture
+device (the microphone disabled in Windows Sound settings, say): sidetone then
+behaves as it did before, and the log says so.  Windows shows its microphone
+indicator for as long as the stream is open.
 """
 from __future__ import annotations
 
@@ -19,6 +26,9 @@ import logging
 import sys
 import threading
 import time
+from typing import Optional
+
+from ..protocol.report import VENDOR_ID
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +47,15 @@ WAVE_FORMAT_PCM = 1
 CALLBACK_NULL = 0x00000000
 WHDR_DONE = 0x00000001
 MMSYSERR_NOERROR = 0
+DRV_QUERYDEVICEINTERFACE = 0x080C
+DRV_QUERYDEVICEINTERFACESIZE = 0x080D
+
+#: The longest name waveIn gives: 32 characters with the closing zero.
+_NAME_MAX = 31
+#: How a BlackShark's microphone is called inside the brackets of its name, and
+#: how much of that has to be left for a name cut short to be taken for it.
+_HEADSET_NAME = 'razer blackshark'
+_HEADSET_NAME_MIN = len('razer bl')
 
 
 class WAVEFORMATEX(ctypes.Structure):
@@ -104,6 +123,9 @@ def _load_winmm():
     lib.waveInAddBuffer.argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR),
                                     ctypes.c_uint]
     lib.waveInAddBuffer.restype = ctypes.c_uint
+    lib.waveInMessage.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t,
+                                  ctypes.c_size_t]
+    lib.waveInMessage.restype = ctypes.c_uint
     for name in ('waveInStart', 'waveInStop', 'waveInReset', 'waveInClose'):
         function = getattr(lib, name)
         function.argtypes = [ctypes.c_void_p]
@@ -119,22 +141,59 @@ def _winmm():
     return _WINMM
 
 
+def _interface(winmm, index: int) -> str:
+    """The device interface behind a capture device, or '' if it does not say:
+    ``\\\\?\\usb#vid_1532&pid_0577&mi_01#...`` for a USB microphone."""
+    size = ctypes.c_ulong()
+    if winmm.waveInMessage(index, DRV_QUERYDEVICEINTERFACESIZE,
+                           ctypes.addressof(size), 0) != MMSYSERR_NOERROR or not size.value:
+        return ''
+    path = ctypes.create_unicode_buffer(size.value // ctypes.sizeof(ctypes.c_wchar) + 1)
+    if winmm.waveInMessage(index, DRV_QUERYDEVICEINTERFACE,
+                           ctypes.addressof(path), size.value) != MMSYSERR_NOERROR:
+        return ''
+    return path.value
+
+
 def capture_devices(winmm) -> list:
-    """Every waveIn capture device as ``{'id', 'name'}``."""
+    """Every waveIn capture device as ``{'id', 'name', 'interface'}``."""
     found = []
     for index in range(winmm.waveInGetNumDevs()):
         caps = WAVEINCAPSW()
         if winmm.waveInGetDevCapsW(index, ctypes.byref(caps), ctypes.sizeof(caps)) == 0:
-            found.append({'id': index, 'name': caps.szPname})
+            found.append({'id': index, 'name': caps.szPname,
+                          'interface': _interface(winmm, index)})
     return found
+
+
+def _named_blackshark(name: str) -> bool:
+    """Whether `name` is a BlackShark's microphone, even with its end cut off."""
+    name = name.lower()
+    if 'blackshark' in name:
+        return True
+    inside = name.partition('(')[2]
+    return (len(name) == _NAME_MAX and len(inside) >= _HEADSET_NAME_MIN
+            and _HEADSET_NAME.startswith(inside))
+
+
+def headset_microphone(devices: list, product_id: Optional[int] = None) -> Optional[dict]:
+    """The one of `devices` that is the headset's own microphone."""
+    if product_id is not None:
+        ids = 'vid_{0:04x}&pid_{1:04x}'.format(VENDOR_ID, product_id)
+        for device in devices:
+            if ids in str(device.get('interface') or '').lower():
+                return device
+    return next((d for d in devices if _named_blackshark(str(d.get('name') or ''))), None)
 
 
 class SidetoneCapture:
     """A quiet, looping waveIn capture from the headset's microphone."""
 
-    def __init__(self, finder=None, device_name: str = 'blackshark'):
+    def __init__(self, finder=None, product_id: Optional[int] = None):
         self._finder = finder or capture_devices
-        self._device_name = device_name.lower()
+        self._product_id = product_id
+        #: What the log was last told: the daemon tries again every few seconds.
+        self._said: Optional[str] = None
         self._lock = threading.RLock()
         self._winmm = None
         self._handle = None
@@ -161,10 +220,18 @@ class SidetoneCapture:
             except Exception:  # noqa: BLE001 - audio is best effort
                 logger.debug('could not list capture devices', exc_info=True)
                 return False
-            device = next((d for d in devices
-                           if self._device_name in str(d.get('name', '')).lower()), None)
-            if device is None or not self._open(winmm, device['id']):
+            device = headset_microphone(devices, self._product_id)
+            if device is None:
+                self._say("sidetone may stay silent: the headset's microphone is not among the "
+                          'recording devices of Windows ({0})'.format(
+                              ', '.join(repr(d.get('name')) for d in devices) or 'there are none'))
                 return False
+            if not self._open(winmm, device['id']):
+                self._say('sidetone may stay silent: Windows would not open the microphone '
+                          '{0!r}'.format(device.get('name')))
+                return False
+            self._say('keeping the microphone {0!r} open for sidetone; nothing is '
+                      'recorded'.format(device.get('name')))
             self._winmm = winmm
             self._running = True
             self._stop.clear()
@@ -173,6 +240,11 @@ class SidetoneCapture:
             self._thread.start()
         time.sleep(START_SETTLE_SECONDS)
         return True
+
+    def _say(self, text: str) -> None:
+        if text != self._said:
+            self._said = text
+            logger.info('%s', text)
 
     def _open(self, winmm, device_id: int) -> bool:
         for rate, channels in _FORMATS:

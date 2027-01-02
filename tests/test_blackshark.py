@@ -380,6 +380,38 @@ def test_the_sidetone_capture_is_skipped_without_a_headset_microphone():
         capture.close()
 
 
+def test_the_headsets_own_microphone_is_found_whatever_windows_calls_it():
+    from openrazer_win.core.sidetone import headset_microphone
+    usb = '\\\\?\\usb#vid_1532&pid_{0}&mi_01#7&2c5a&0&0001#{{6994ad04}}\\global'
+    webcam = {'id': 0, 'name': 'Microphone (Razer Kiyo Pro)', 'interface': usb.format('0e05')}
+    other = {'id': 1, 'name': 'Headset Microphone (Razer Black', 'interface': usb.format('0577')}
+    ours = {'id': 2, 'name': 'Headset Microphone (Razer Black', 'interface': usb.format('0518').upper()}
+    # By its USB ids, past another BlackShark with the same cut-off name.
+    assert headset_microphone([webcam, other, ours], 0x0518) is ours
+    # With no interface told, by its name, which waveIn cuts to 31 characters.
+    for name in ('Headset Microphone (Razer Black', 'Headset Microphone (2- Razer Bl',
+                 'Microphone (Razer BlackShark V2', 'Гарнитура (Razer BlackShark V2 '):
+        told = name != 'Headset Microphone (2- Razer Bl'
+        found = headset_microphone([webcam, {'id': 5, 'name': name, 'interface': ''}], 0x0518)
+        assert (found is not None and found['id'] == 5) is told, name
+    # Short and whole, so not cut off: another device of Razer's.
+    for name in ('Microphone (Razer Bl)', 'Headset Microphone (Razer Kraken', 'Microphone (Razer', ''):
+        assert headset_microphone([{'id': 0, 'name': name[:31], 'interface': ''}], 0x0518) is None
+
+
+def test_the_log_says_once_when_there_is_no_microphone(monkeypatch, caplog):
+    from openrazer_win.core import sidetone
+    monkeypatch.setattr(sidetone, '_winmm', lambda: object())
+    capture = sidetone.SidetoneCapture(
+        finder=lambda _winmm: [{'id': 0, 'name': 'Other', 'interface': ''}], product_id=0x0518)
+    with caplog.at_level('INFO', logger='openrazer_win.core.sidetone'):
+        assert capture.start() is False
+        assert capture.start() is False
+    assert [r.getMessage() for r in caplog.records] == [
+        "sidetone may stay silent: the headset's microphone is not among the recording "
+        "devices of Windows ('Other')"]
+
+
 def test_a_preset_turns_the_equalizer_on(headset):
     device, fake = headset
     device.set_equalizer(False)
