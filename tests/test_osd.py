@@ -1,6 +1,10 @@
 """DPI changes a mouse reports by itself, for Studio's on-screen hints (issue #60)."""
 from __future__ import annotations
 
+import json
+import socket
+import struct
+import sys
 import threading
 import time
 
@@ -282,6 +286,36 @@ def test_a_mouse_unplugged_is_let_go(rig):
     service.manager.backend.remove(fake)
     service.poll_hotplug()
     assert service.osd.watching == []
+
+
+def test_a_client_that_leaves_while_it_waits_is_no_error(tmp_path, monkeypatch):
+    service = DaemonService(backend=FakeHidBackend([mouse()]),
+                            persistence=Persistence(str(tmp_path / 'p.json')),
+                            enable_effects=False)
+    service.start()
+    server = DaemonServer(service, port=0)
+    errors, done = [], threading.Event()
+    monkeypatch.setattr(server, 'handle_error', lambda *_args: errors.append(sys.exc_info()[1]))
+    closed = server.shutdown_request
+    monkeypatch.setattr(server, 'shutdown_request', lambda request: (closed(request), done.set()))
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05},
+                              daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection((server.endpoint.host, server.endpoint.port)) as gone:
+            # Reset rather than closed, as when a process ends with an answer unread.
+            gone.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('hh', 1, 0))
+            gone.sendall(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'osd.events',
+                                     'params': {'since': 0, 'wait': 0.3},
+                                     'token': server.endpoint.token}).encode() + b'\n')
+            time.sleep(0.1)
+        assert done.wait(3)
+        assert errors == []
+    finally:
+        server.shutdown()
+        server.server_close()
+        service.stop()
+        thread.join(timeout=2)
 
 
 def test_osd_events_over_the_daemon_api(tmp_path):

@@ -948,8 +948,11 @@ class RpcHandler(socketserver.StreamRequestHandler):
                 continue
 
             if request_id is not None:
-                self.wfile.write(protocol.encode(
-                    {'jsonrpc': '2.0', 'id': request_id, 'result': result}))
+                try:
+                    self.wfile.write(protocol.encode(
+                        {'jsonrpc': '2.0', 'id': request_id, 'result': result}))
+                except OSError:
+                    return      # gone before its answer, as Studio is when closed mid-wait
 
     def _dispatch(self, message: dict) -> Any:
         method = message.get('method')
