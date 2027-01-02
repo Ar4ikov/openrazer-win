@@ -124,6 +124,10 @@ pub struct Run {
 /// Tenkeyless, as OpenRGB lays them out, some with a gap in a row.
 #[derive(Debug)]
 pub struct Board {
+    /// First matrix row of the six ordinary key rows, below any top controls.
+    pub first_key_row: u8,
+    /// Parts of a row that move left one column (standard row, first, last).
+    pub left: &'static [(u8, u8, u8)],
     /// How many columns later than usual the keys start.
     pub shift: i8,
     /// Rows with a gap: `(row, column)`, from which standard column on the
@@ -191,7 +195,7 @@ static BLACKWIDOW_V3_PRO: Board = Board { extra: V3_PRO_MEDIA_KEYS, logo: Logo::
 
 /// A board whose Esc is in column 0, as OpenRGB has it: nothing past the
 /// keys, and no logo in the matrix.
-const NO_MACRO_COLUMN: Board = Board { shift: -1, back: &[], unlit: &[], macros: None, extra: &[], runs: &[], logo: Logo::Unlit };
+const NO_MACRO_COLUMN: Board = Board { first_key_row: 0, left: &[], shift: -1, back: &[], unlit: &[], macros: None, extra: &[], runs: &[], logo: Logo::Unlit };
 
 static HUNTSMAN_V2: Board = Board { extra: HUNTSMAN_V2_MEDIA_KEYS, ..NO_MACRO_COLUMN };
 
@@ -208,7 +212,31 @@ static DEATHSTALKER_V2_PRO_TKL: Board = Board { unlit: &[(0, 15), (0, 16), (0, 1
 /// where other boards have them.
 static BLACKWIDOW_V4_TKL: Board = Board { back: &[(0, 11), (1, 15), (2, 15), (4, 15), (5, 6)], ..NO_MACRO_COLUMN };
 
+/// Illuminated buttons on the full-size Low-profile, relative to Esc.
+#[rustfmt::skip]
+const LOW_PROFILE_CONTROLS: &[(u8, u8, f32, f32, f32, f32, &str)] = &[
+    (0, 2, 2.1, -1.05, 0.8, 0.8, "M1"), (0, 3, 3.1, -1.05, 0.8, 0.8, "M2"),
+    (0, 4, 4.1, -1.05, 0.8, 0.8, "M3"), (0, 5, 5.1, -1.05, 0.8, 0.8, "M4"),
+    (0, 15, 15.35, -1.05, 0.8, 0.8, "Prev"), (0, 16, 16.35, -1.05, 0.8, 0.8, "Play"),
+    (0, 17, 17.35, -1.05, 0.8, 0.8, "Next"),
+    (1, 18, 18.6, 0.1, 0.8, 0.8, "2.4G"), (1, 19, 19.6, 0.1, 0.8, 0.8, "BT"),
+    (1, 20, 20.6, 0.1, 0.8, 0.8, "A*"), (1, 21, 21.6, 0.1, 0.8, 0.8, "Bat"),
+];
+
+/// Full-size Low-profile (issue #69). LED tests on the receiver put
+/// W and A in the same matrix column, with Space at (6, 6). Match the
+/// standard column ranges in openrazer_win/devices/layouts.py.
+static BLACKWIDOW_V4_LOW_PROFILE: Board = Board {
+    first_key_row: 1,
+    extra: LOW_PROFILE_CONTROLS,
+    shift: 0,
+    left: &[(0, 3, 10), (1, 1, 13), (2, 1, 14), (3, 1, 1), (4, 1, 14), (5, 1, 17), (5, 19, 19)],
+    ..NO_MACRO_COLUMN
+};
+
 static BLACKWIDOW_V4: Board = Board {
+    first_key_row: 0,
+    left: &[],
     shift: 1,
     back: &[],
     unlit: &[],
@@ -219,6 +247,8 @@ static BLACKWIDOW_V4: Board = Board {
 };
 
 static BLACKWIDOW_V4_PRO: Board = Board {
+    first_key_row: 0,
+    left: &[],
     shift: 1,
     back: &[],
     unlit: &[],
@@ -240,6 +270,7 @@ pub fn board(pid: u64) -> Option<&'static Board> {
         0x026B | 0x0290 | 0x0292 => Some(&PLAIN_NO_MACRO_COLUMN),
         0x0295 => Some(&DEATHSTALKER_V2),
         0x0296 | 0x0298 => Some(&DEATHSTALKER_V2_PRO_TKL),
+        0x02C9 | 0x02CC => Some(&BLACKWIDOW_V4_LOW_PROFILE),
         // The BlackWidow V4 Tenkeyless, and its low-profile model.
         0x02D2 | 0x02D4 | 0x02D5 | 0x02D7 => Some(&BLACKWIDOW_V4_TKL),
         0x0287 => Some(&BLACKWIDOW_V4),
@@ -258,16 +289,25 @@ impl Board {
         if self.past_gap(row, col) {
             return Some(col);
         }
+        if self.moves_left(row, col) {
+            return col.checked_sub(1);
+        }
         col.checked_add_signed(self.shift)
     }
 
     /// The standard column of the key at matrix column `col` of `row`.
     pub fn standard(&self, row: u8, col: u8) -> i16 {
-        if self.past_gap(row, col) {
+        if self.moves_left(row, col.saturating_add(1)) {
+            col as i16 + 1
+        } else if self.past_gap(row, col) {
             col as i16
         } else {
             col as i16 - self.shift as i16
         }
+    }
+
+    fn moves_left(&self, row: u8, col: u8) -> bool {
+        self.left.iter().any(|&(r, first, last)| r == row && (first..=last).contains(&col))
     }
 
     fn past_gap(&self, row: u8, col: u8) -> bool {
@@ -332,7 +372,7 @@ pub fn keyboard_on(rows: usize, columns: usize, variant: Variant, complete: bool
             }
             row - 1
         } else {
-            row
+            row + board.map_or(0, |b| b.first_key_row)
         };
         let first = shift_down && row == 1 && col == 1;
         let col = match board {

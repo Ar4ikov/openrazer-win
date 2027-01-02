@@ -34,6 +34,10 @@ uses [semantic versioning](https://semver.org/).
   the sensor and dynamic sensitivity commands are from rztray's protocol notes,
   checked on a Viper V4 Pro. Tested on the emulator and with read-only register
   probes on the mouse.
+- **Razer BlackWidow V4 Low-profile HyperSpeed** (full size, issue #69).
+  Use the 2.4 GHz receiver or a USB data cable to control lighting, brightness,
+  game mode and polling rate (125–1000 Hz), and check battery and charging status.
+  The keyboard keeps control of its Fn keys and volume roller.
 
 ## [1.8.0] - 2026-12-10
 

@@ -320,6 +320,49 @@ def test_a_mouse_on_its_cable_and_its_receiver_goes_by_its_serial_once(persisten
         service.stop()
 
 
+def test_low_profile_recovers_after_sleep_and_a_cable_switch(persistence, monkeypatch):
+    """An idle receiver may time out at boot or when the keyboard is on USB (#69)."""
+    from openrazer_win.protocol.report import Status
+
+    serial = 'BWV4LP'
+    receiver = FakeRazerDevice(0x02C9, interface=2, serial=serial)
+    mouse = FakeRazerDevice(0x00B9, interface=0)
+    backend = FakeHidBackend([receiver, mouse])
+    service = DaemonService(backend=backend, persistence=persistence, enable_effects=False,
+                            chroma_port=0, openrgb_port=0)
+    monkeypatch.setattr(server_module, 'SERIAL_RETRY', 0.0)
+    monkeypatch.setattr('openrazer_win.core.transport.RETRY_DELAY', 0)
+    receiver.force_status = Status.TIMEOUT
+    persistence.set(serial, 'backlight', 'brightness', 40)
+    try:
+        service.start()
+        assert service.manager.by_pid(0x02C9).serial == 'RZ153202C9'
+        assert not receiver.state.brightness
+        assert service.manager.by_pid(0x00B9).still_answers()
+
+        receiver.force_status = None
+        service.poll_hotplug()
+        assert service.manager.by_serial(serial).pid == 0x02C9
+        assert receiver.state.brightness[5] == 102
+
+        receiver.force_status = Status.TIMEOUT
+        cable = backend.add(FakeRazerDevice(0x02CC, interface=3, serial=serial))
+        service.poll_hotplug()
+        assert service.manager.by_serial(serial).pid == 0x02CC
+        receiver.state.sent.clear()
+        service.rpc_call(serial, 'set_brightness', [60])
+        assert cable.state.brightness[5] == 153
+        assert not receiver.sent_reports
+
+        backend.remove(cable)
+        receiver.force_status = None
+        service.poll_hotplug()
+        assert service.manager.by_serial(serial).pid == 0x02C9
+        assert receiver.state.brightness[5] == 153
+    finally:
+        service.stop()
+
+
 def test_of_two_links_that_both_answer_the_first_keeps_the_serial(persistence, monkeypatch):
     receiver = FakeRazerDevice(0x00E3, 'Razer Basilisk V4 Pro (Wireless)', serial='IO2641H39001044')
     backend = FakeHidBackend([receiver])

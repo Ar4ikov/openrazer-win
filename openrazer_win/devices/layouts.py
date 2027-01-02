@@ -15,6 +15,20 @@ from __future__ import annotations
 
 from typing import Optional, Tuple
 
+#: Full-size Low-profile HyperSpeed (openrazer/openrazer#2700, issue #69).
+#: Individual LED tests on 02C9 put Esc at (1, 1), W at (3, 2), A at
+#: (4, 2) and Space at (6, 6). Only parts of each row move one column
+#: left. Keep these standard column ranges in sync with Studio's layout.rs.
+_LOW_PROFILE = (0x02C9, 0x02CC)
+_LOW_PROFILE_LEFT = {
+    0: ((3, 10),),
+    1: ((1, 13),),
+    2: ((1, 14),),
+    3: ((1, 1),),
+    4: ((1, 14),),
+    5: ((1, 17), (19, 19)),
+}
+
 #: Product id -> how many columns later than usual the keys start.
 KEY_COLUMN_SHIFT = {
     0x025A: -1,     # BlackWidow V3 Pro, on the cable
@@ -78,6 +92,13 @@ _HUNTSMAN_V2_KEYS = {
     'MUTE': (0, 20), 'VOL_UP': None, 'VOL_DOWN': None,
 }
 
+#: Illuminated controls on the top of the full-size Low-profile. The
+#: roller itself has no LED. The observed ANSI backslash is above Enter.
+_LOW_PROFILE_KEYS = {
+    'MEDIA_BACK': (0, 15), 'MEDIA_PLAY': (0, 16), 'MEDIA_FORWARD': (0, 17),
+    'MUTE': None, 'VOL_UP': None, 'VOL_DOWN': None, 'BACKSLASH': (3, 13),
+}
+
 #: Product id -> keys of its own, by the name a press of them goes by, at the
 #: matrix cell they light, or None for a key that lights nothing.  The dial is the V4 Pro's, where the V4 has M6.
 BOARD_KEYS = {
@@ -86,6 +107,8 @@ BOARD_KEYS = {
     0x026C: dict(_HUNTSMAN_V2_KEYS),
     0x0287: dict(_MEDIA_KEYS),
     0x028D: dict(_MEDIA_KEYS, DIAL=(0, 1)),
+    0x02C9: _LOW_PROFILE_KEYS,
+    0x02CC: _LOW_PROFILE_KEYS,
 }
 
 
@@ -98,11 +121,29 @@ def key_column_shift(pid: Optional[int]) -> int:
     return KEY_COLUMN_SHIFT.get(pid, 0) if pid is not None else 0
 
 
+def has_custom_layout(pid: Optional[int]) -> bool:
+    return pid in KEY_COLUMN_SHIFT or pid in _LOW_PROFILE
+
+
 def key_cell(pid: Optional[int], row: int, column: int) -> Optional[Tuple[int, int]]:
     """Where the key at ``(row, column)`` of the standard matrix is on `pid`.
 
     None for a key this board has not got.
     """
+    if pid in _LOW_PROFILE:
+        if column == 0:
+            # M1-M4 are above F1-F4 on this model.
+            return (0, row + 1) if 1 <= row <= 4 else None
+        if (row, column) == LOGO:
+            return None
+        # Skip the unused SDK cell just before a shifted run so it
+        # cannot share the first key's address.
+        for first, last in _LOW_PROFILE_LEFT.get(row, ()):
+            if column == first - 1:
+                return None
+            if first <= column <= last:
+                return row + 1, column - 1
+        return row + 1, column
     shift = key_column_shift(pid)
     if not shift:
         return row, column

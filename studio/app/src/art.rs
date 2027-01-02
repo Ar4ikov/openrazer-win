@@ -178,9 +178,11 @@ impl Leds {
 }
 
 impl Art {
-    /// The column a keyboard's key at `col` of matrix row `row` has on a standard board.
-    pub fn standard_column(&self, row: u8, col: u8) -> i16 {
-        self.board.map_or(col as i16, |board| board.standard(row, col))
+    /// Map a matrix cell back to the standard layout for group selection.
+    pub fn standard_cell(&self, row: u8, col: u8) -> Option<(u8, i16)> {
+        let Some(board) = self.board else { return Some((row, col as i16)) };
+        let row = row.checked_sub(board.first_key_row)?;
+        Some((row, board.standard(row, col)))
     }
 
     /// Draw a device of `kind` with the capabilities `caps`, from `photo` if there is one.
@@ -538,10 +540,13 @@ fn keyboard(traced: Option<Trace>, leds: &Leds, keypad: bool, forced: Option<Var
     // Which layouts to try: the matrix says how big the board is, when there
     // is one; a board without one could be any size.
     let mut candidates: Vec<(Layout, Option<Variant>)> = Vec::new();
+    // Rows beyond the keys may be underglow, but row 6 is a key row
+    // when the board has a separate row of controls above Esc.
+    let key_rows = 6 + leds.board.map_or(0, |board| board.first_key_row as usize);
     if keypad {
         candidates.push((layout::keypad(4, 8), None));
     } else if leds.rows >= 5 && leds.columns >= 14 {
-        let rows = leds.rows.min(6);
+        let rows = leds.rows.min(key_rows);
         for variant in [Variant::Ansi, Variant::Iso] {
             if forced.is_none_or(|f| f == variant) {
                 candidates.push((layout::keyboard_on(rows, leds.columns, variant, false, leds.board), Some(variant)));
@@ -594,7 +599,7 @@ fn keyboard(traced: Option<Trace>, leds: &Leds, keypad: bool, forced: Option<Var
         _ => {
             let (mut layout, variant) = candidates.swap_remove(0);
             if matrix_board && (leds.macro_keys || leds.board.is_some()) {
-                layout = layout::keyboard_on(leds.rows.min(6), leds.columns, variant.unwrap_or(Variant::Ansi), true, leds.board);
+                layout = layout::keyboard_on(leds.rows.min(key_rows), leds.columns, variant.unwrap_or(Variant::Ansi), true, leds.board);
             }
             let (trace, fit) = synthetic_keyboard(&layout);
             (trace, layout, variant, fit, false)
@@ -662,8 +667,8 @@ fn keyboard(traced: Option<Trace>, leds: &Leds, keypad: bool, forced: Option<Var
             }
         }
     }
-    if leds.rows > 6 && runs.is_empty() {
-        let extra: Vec<(u8, u8)> = (6..leds.rows).flat_map(|r| (0..leds.columns).map(move |c| (r as u8, c as u8))).collect();
+    if leds.rows > key_rows && runs.is_empty() {
+        let extra: Vec<(u8, u8)> = (key_rows..leds.rows).flat_map(|r| (0..leds.columns).map(move |c| (r as u8, c as u8))).collect();
         let points = spaced(&trace.contour, extra.len());
         for ((row, col), at) in extra.into_iter().zip(points) {
             shapes.push(Shape { region: Region::Cell(row, col), geom: Geom::Dot(at, fit.unit * 0.16), label: format!("LED {}В·{}", row, col + 1) });
@@ -1288,7 +1293,7 @@ mod tests {
         assert_eq!((at(0, 0), at(0, 17), at(0, 20)), (Some("Esc"), Some("Prev"), Some("Mute")));
         assert!(!art.shapes.iter().any(|s| s.label == "Logo"));
         // The numpad as a group: by where its keys are on other boards.
-        assert_eq!(art.standard_column(2, 17), 18);
+        assert_eq!(art.standard_cell(2, 17), Some((2, 18)));
         caps["pid"] = json!(0x0295);
         let art = Art::build("keyboard", &caps, None);
         assert!(!art.shapes.iter().any(|s| s.label == "Logo" || s.region == Region::Cell(0, 20)), "the DeathStalker V2 has nothing there");
