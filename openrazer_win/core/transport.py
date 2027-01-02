@@ -238,8 +238,8 @@ class Transport:
         self.close()
 
     # -- transfers ---------------------------------------------------------
-    def send_payload(self, request: RazerReport,
-                     want_response: bool = True) -> Optional[RazerReport]:
+    def send_payload(self, request: RazerReport, want_response: bool = True,
+                     *, wait: Optional[float] = None) -> Optional[RazerReport]:
         """Send a report and read the reply, retrying like the kernel driver.
 
         ``busy`` acknowledges receipt, not completion: a Huntsman may still
@@ -260,7 +260,7 @@ class Transport:
                 try:
                     self.open()
                     self._handle.send_feature_report(b'\x00' + request.pack())
-                    time.sleep(self.wait)
+                    time.sleep(self.wait if wait is None else wait)
                     if not want_response:
                         return None
                     for poll in range(MAX_ATTEMPTS):
@@ -348,6 +348,42 @@ class Transport:
             report[4] = max(led_count - 1, 0)
             report[5:5 + len(colours)] = colours[:ARGB_REPORT_SIZE - 5]
             self._argb_handle.send_feature_report(bytes((ARGB_FEATURE_REPORT_ID,)) + bytes(report))
+
+
+class DockedMouseTransport:
+    """Borrow the dock's handle and its lock for a whole request and reply.
+
+    The radio needs 31 ms before the first read (RAZER_ACCESSORY_MOUSE_WAIT_MIN_US
+    in openrazer/openrazer#2817), not the dock's own much shorter delay.
+    """
+
+    wait = 0.031
+    argb_info = None
+
+    def __init__(self, dock: Transport):
+        self._dock = dock
+        self.info = dock.info
+        self.send_argb = dock.send_argb
+        self._closed = False
+
+    def send_payload(self, request: RazerReport,
+                     want_response: bool = True) -> Optional[RazerReport]:
+        with self._dock._lock:
+            if self._closed:
+                raise RazerReportError('docked mouse disconnected')
+            request.transaction_id = 0x1F
+            # Drain even a write's reply before the dock can be queried again.
+            # After Transport's bounded polls a BUSY echo is not mouse data.
+            response = self._dock.send_payload(request, wait=self.wait)
+            if response.status == Status.BUSY:
+                raise RazerReportError('docked mouse still busy', status=Status.BUSY)
+            if response.transaction_id != request.transaction_id:
+                raise RazerReportError('reply was not from the docked mouse')
+            return response if want_response else None
+
+    def close(self) -> None:
+        with self._dock._lock:
+            self._closed = True  # only the dock owns the HID handle
 
 
 class ReportChannel:

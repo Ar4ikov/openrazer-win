@@ -19,6 +19,9 @@ uses [semantic versioning](https://semver.org/).
   found the headset plays sidetone on this firmware only while that stream
   runs. Tested on the emulator for the registers and order; the sound itself
   needs a listen on the headset.
+- A supported mouse connected through the first pairing slot of a Mouse Dock Pro
+  now appears as a separate device marked **(Docked)**. It disappears when the
+  dock loses the wireless link and returns when the mouse reconnects (issue #79).
 
 ## [1.8.0] - 2026-12-10
 
