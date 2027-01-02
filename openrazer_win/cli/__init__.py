@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from typing import Optional
@@ -1832,9 +1833,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+#: A list of numbers that begins with a minus: a headset's equalizer curve.
+_NEGATIVE_LIST = re.compile(r'-\d+(,\s*[-+]?\d+)+,?')
+
+
+def _keep_lists(argv: list) -> list:
+    """``argv`` with such lists marked as values.
+
+    argparse lets a lone negative number through and takes anything else that
+    starts with a minus for an option.  One that starts with a space it takes as
+    it is, and ``int`` does not mind the space."""
+    return [' ' + text if _NEGATIVE_LIST.fullmatch(text) else text for text in argv]
+
+
 def main(argv: Optional[list] = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_keep_lists(sys.argv[1:] if argv is None else argv))
     if not getattr(args, 'command', None):
         parser.print_help()
         return 0

@@ -222,6 +222,14 @@ def test_headset_takes_a_curve_of_your_own(demo_daemon, capsys):
     assert '1 2 3 4 5 6 0 -1 -2 -3' in capsys.readouterr().out
 
 
+@pytest.mark.parametrize('before', [[], ['--']])
+def test_headset_takes_a_curve_that_starts_below_zero(demo_daemon, capsys, before):
+    assert main(['headset', 'eq'] + before + ['-3,0,0,0,0,0,0,2,3,3']) == 0
+    capsys.readouterr()
+    assert main(['headset']) == 0
+    assert '-3 0 0 0 0 0 0 2 3 3' in capsys.readouterr().out
+
+
 def test_headset_turns_things_off(demo_daemon, capsys):
     assert main(['headset', 'sidetone', 'off']) == 0
     assert main(['headset', 'eq', 'off']) == 0
