@@ -93,6 +93,9 @@ pub struct Detail {
     /// `{ profiles, profile, buttons: [{id, name}], bindings: { normal: [..], hypershift: [..] }, macros }`,
     /// the bindings in the same order as the buttons, the macros by id as bindings spell it.
     pub onboard: Option<Value>,
+    /// Why `onboard` could not be read, and the profile asked for. Never both:
+    /// bindings read earlier may no longer be what the mouse holds.
+    pub onboard_error: Option<(String, Option<i64>)>,
 }
 
 #[derive(Clone, Debug)]
@@ -159,8 +162,8 @@ pub enum Command {
     MacroRecordStart { serial: String, key: String },
     MacroRecordStop { serial: String },
     MacroPlay { serial: String, key: String },
-    /// Read one onboard profile's bindings.
-    ButtonsLoad { serial: String, profile: i64 },
+    /// Read one onboard profile's bindings; `None` for the active one.
+    ButtonsLoad { serial: String, profile: Option<i64> },
     ButtonsBackup { serial: String, profile: i64, path: std::path::PathBuf },
     ButtonsRestore { serial: String, path: std::path::PathBuf },
     StartDaemon,
@@ -392,9 +395,11 @@ impl Worker {
         if caps["onboard_buttons"] != true {
             return;
         }
+        // The page says it is reading again, instead of showing the last error.
+        self.update(serial, |d| d.onboard_error = None);
         let read = |worker: &mut Self| -> Result<Value, RpcError> {
             let profiles = worker.with(|c| c.device(serial, "get_onboard_profiles", vec![], None))?;
-            let profile = profile.or_else(|| profiles["active"].as_i64()).unwrap_or(1);
+            let profile = profile_to_read(&profiles, profile);
             let buttons = worker.with(|c| c.device(serial, "get_buttons", vec![], None))?;
             let mut bindings = Map::new();
             for layer in ["normal", "hypershift"] {
@@ -418,7 +423,12 @@ impl Worker {
         };
         match read(self) {
             Ok(onboard) => self.update(serial, |d| d.onboard = Some(onboard)),
-            Err(error) => self.toast(tf("Could not read the buttons: {}", &[&error]), true),
+            // Said on the page and not as a toast: there is room for one, and it may
+            // be telling what became of the rebind that led to this read.
+            Err(error) => self.update(serial, |d| {
+                d.onboard = None;
+                d.onboard_error = Some((tf("Could not read the buttons: {}", &[&error]), profile));
+            }),
         }
     }
 
@@ -789,7 +799,7 @@ impl Worker {
             }
             Command::ButtonsLoad { serial, profile } => {
                 if let Some(caps) = self.caps(&serial) {
-                    self.read_buttons(&serial, &caps, Some(profile));
+                    self.read_buttons(&serial, &caps, profile);
                 }
             }
             Command::ButtonsBackup { serial, profile, path } => {
@@ -978,6 +988,13 @@ pub fn args(values: &[i64]) -> Vec<Value> {
     values.iter().map(|v| json!(v)).collect()
 }
 
+/// The profile the page shows: the one asked for if the mouse has it, else the
+/// active one. A backup can name a profile this mouse does not have.
+fn profile_to_read(profiles: &Value, asked: Option<i64>) -> i64 {
+    let listed = |id: &i64| profiles["profiles"].as_array().is_some_and(|all| all.iter().any(|p| p["id"].as_i64() == Some(*id)));
+    asked.filter(listed).or_else(|| profiles["active"].as_i64()).unwrap_or(1)
+}
+
 /// Whether the mouse is now on another profile than the one the page last read.
 fn profile_switched(onboard: &Value, now: Option<i64>) -> bool {
     now.is_some() && onboard["profiles"]["active"].as_i64() != now
@@ -986,6 +1003,17 @@ fn profile_switched(onboard: &Value, now: Option<i64>) -> bool {
 #[cfg(test)]
 mod onboard_tests {
     use super::*;
+
+    #[test]
+    fn only_a_profile_the_mouse_has_is_read() {
+        let one = json!({ "active": 1, "profiles": [{ "id": 1 }, { "id": 2 }] });
+        assert_eq!(profile_to_read(&one, Some(2)), 2);
+        assert_eq!(profile_to_read(&one, Some(3)), 1);
+        assert_eq!(profile_to_read(&one, None), 1);
+        // A Viper Ultimate has profile 0 alone.
+        assert_eq!(profile_to_read(&json!({ "active": 0, "profiles": [{ "id": 0 }] }), Some(0)), 0);
+        assert_eq!(profile_to_read(&json!({ "active": null, "profiles": [{ "id": 1 }] }), None), 1);
+    }
 
     #[test]
     fn a_profile_button_press_is_noticed() {

@@ -47,10 +47,16 @@ type Outcome = Option<Option<(i64, i64, String, String)>>;
 pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot) {
     let serial = device.serial.clone();
     let heading = tf("{} · on the mouse", &[&title(device, snap)]);
-    let Some(onboard) = snap.details.get(&serial).and_then(|d| d.onboard.clone()) else {
-        widgets::group(ui, &heading, |g| g.intro(t("Reading the buttons from the mouse…")));
+    let detail = snap.details.get(&serial);
+    let Some(onboard) = detail.and_then(|d| d.onboard.clone()) else {
+        match detail.and_then(|d| d.onboard_error.clone()) {
+            Some((error, profile)) => unread(app, ui, &serial, &heading, &error, profile),
+            None => widgets::group(ui, &heading, |g| g.intro(t("Reading the buttons from the mouse…"))),
+        }
         return;
     };
+    // A daemon from before this was reported only knew mice where it works.
+    let single_tilt = detail.and_then(|d| d.caps.as_ref()).is_none_or(|c| c["onboard_single_tilt"] != false);
     let profile = onboard["profile"].as_i64().unwrap_or(1);
     let active = onboard["profiles"]["active"].as_i64();
     // The page moved to another profile under an open editor (a reload, or the
@@ -95,7 +101,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
                             zone: None,
                             then: Then::Nothing,
                         });
-                        app.send(Command::ButtonsLoad { serial: serial.clone(), profile: picked });
+                        app.send(Command::ButtonsLoad { serial: serial.clone(), profile: Some(picked) });
                     }
                 });
                 widgets::stacked(ui, t("Layer"), |ui| {
@@ -112,7 +118,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
                     if column == 0 {
                         button_list(app, ui, &serial, profile, layer, &onboard);
                     } else {
-                        outcome = editor(app, ui, &serial, &buttons);
+                        outcome = editor(app, ui, &serial, &buttons, single_tilt);
                     }
                 });
             });
@@ -149,6 +155,20 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapshot)
         }
         app.device_ui.onboard_edit = None;
     }
+}
+
+/// In place of the buttons when the mouse did not give them: why, and another try.
+fn unread(app: &mut App, ui: &mut egui::Ui, serial: &str, heading: &str, error: &str, profile: Option<i64>) {
+    widgets::group(ui, heading, |g| {
+        g.custom(|ui| {
+            ui.label(RichText::new(error).color(theme::WARN));
+            ui.label(widgets::dim(t("Move the mouse to wake it and quit Razer Synapse if it is running, then try again.")));
+            ui.add_space(theme::GAP);
+            if ui.add(Button::secondary(t("Try again")).icon(icon::REFRESH).small()).clicked() {
+                app.send(Command::ButtonsLoad { serial: serial.to_string(), profile });
+            }
+        });
+    });
 }
 
 /// The buttons, one compact row each, scrolling on their own.
@@ -195,7 +215,7 @@ fn button_list(app: &mut App, ui: &mut egui::Ui, serial: &str, profile: i64, lay
 }
 
 /// The editor for the button being changed, or a hint while none is.
-fn editor(app: &mut App, ui: &mut egui::Ui, serial: &str, buttons: &[Value]) -> Outcome {
+fn editor(app: &mut App, ui: &mut egui::Ui, serial: &str, buttons: &[Value], single_tilt: bool) -> Outcome {
     let mut outcome = None;
     let Some(edit) = app.device_ui.onboard_edit.as_mut().filter(|e| e.serial == serial) else {
         Frame::new().fill(theme::WELL).corner_radius(CornerRadius::same(theme::RADIUS)).inner_margin(Margin::same(theme::PAD)).show(ui, |ui| {
@@ -230,7 +250,7 @@ fn editor(app: &mut App, ui: &mut egui::Ui, serial: &str, buttons: &[Value]) -> 
             .into();
         }
         let table = match edit.kind {
-            Kind::Mouse => mouse_actions().to_vec(),
+            Kind::Mouse => offered_mouse_actions(single_tilt),
             Kind::Media => media_actions().to_vec(),
             Kind::Dpi => dpi_actions().to_vec(),
             _ => vec![],
@@ -399,6 +419,12 @@ fn mouse_actions() -> [(&'static str, &'static str); 15] {
     ]
 }
 
+/// The mouse actions to choose from: scrolling sideways once is left out on a
+/// mouse that sends nothing for it, where only the repeating kind works.
+fn offered_mouse_actions(single_tilt: bool) -> Vec<(&'static str, &'static str)> {
+    mouse_actions().into_iter().filter(|(action, _)| single_tilt || !matches!(*action, "tiltleft" | "tiltright")).collect()
+}
+
 fn media_actions() -> [(&'static str, &'static str); 6] {
     [
         ("volup", t("Volume up")),
@@ -497,6 +523,8 @@ pub fn button_label(id: i64, name: &str) -> String {
         "wheelmode" => t("Wheel mode button").into(),
         "rightback" => t("Right-hand back").into(),
         "rightforward" => t("Right-hand forward").into(),
+        "trigger" => t("Thumb trigger").into(),
+        "sidefront" => t("Front side button").into(),
         _ => tf("Button 0x{}", &[&format!("{id:02x}")]),
     }
 }
@@ -654,6 +682,18 @@ mod tests {
         assert_eq!(button_label(0x0F, "clutch"), "Sensitivity clutch");
         assert_eq!(button_label(0x0E, "profile"), "Profile button");
         assert_eq!(button_label(0x06, "rightback"), "Right-hand back");
+        assert_eq!(button_label(0x39, "trigger"), "Thumb trigger");
+        assert_eq!(button_label(0x80, "sidefront"), "Front side button");
+    }
+
+    #[test]
+    fn scrolling_sideways_once_is_offered_only_where_it_works() {
+        let has = |single, action| offered_mouse_actions(single).iter().any(|(a, _)| *a == action);
+        assert!(has(true, "tiltleft") && has(true, "tiltright"));
+        assert!(!has(false, "tiltleft") && !has(false, "tiltright"));
+        assert!(has(false, "turbo:tiltleft:20") && has(false, "turbo:tiltright:20"));
+        // A mouse set that way elsewhere still says so in words.
+        assert_eq!(friendly_action("tiltleft"), "Scroll left");
     }
 
     #[test]

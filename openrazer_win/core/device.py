@@ -13,7 +13,8 @@ from __future__ import annotations
 import logging
 import struct
 import threading
-from typing import Iterable, Optional
+import time
+from typing import Callable, Iterable, Optional
 
 from ..devices.database import DeviceInfo
 from ..devices.recipes import (
@@ -147,16 +148,35 @@ class DeviceError(Exception):
 
 
 #: Product ids whose onboard button memory has been read and written on real
-#: hardware.  The commands are not in upstream OpenRazer, so nothing else is
-#: offered them until someone checks.  The Viper Ultimate's four side buttons
-#: all reach Windows as back and forward, so only its onboard bindings can tell
-#: the right-hand pair from the left (issue #24, checked by its reporter).
+#: hardware, though not always by this port.  The commands are not in upstream
+#: OpenRazer, so nothing else is offered them until someone checks.
+#:
+#: - Basilisk V3 and Viper Ultimate: this port, on real mice.  The Viper's four
+#:   side buttons all reach Windows as back and forward, so only its onboard
+#:   bindings can tell the right-hand pair from the left (issue #24, checked by
+#:   its reporter).
+#: - Viper V4 Pro: rztray, on firmware 1.3 (PR #86).
+#: - Basilisk V4 Pro: other projects only.  fn-milans/Serpentine set its buttons
+#:   and pressed them; the author of DhanwanthParameswar/basilisk-v4-pro-macos
+#:   read all 14 on their own.  This port has run it on the emulator alone
+#:   (discussion #75).
 ONBOARD_BUTTON_PIDS = frozenset({
     0x0099,  # Basilisk V3
     0x007A,  # Viper Ultimate, on the cable
     0x007B,  # Viper Ultimate, on its receiver
+    0x00E2,  # Basilisk V4 Pro, on the cable
+    0x00E3,  # Basilisk V4 Pro, on its receiver
     0x00E5,  # Viper V4 Pro, on the cable
     0x00E6,  # Viper V4 Pro, on its receiver
+})
+
+#: Product ids where a button set to scroll sideways once (``01 01 68`` or
+#: ``69``) sends nothing, and only the repeating form works: Serpentine pressed
+#: both on a Basilisk V4 Pro.  Their wheel tilt is written the way the factory
+#: has it, see :func:`openrazer_win.protocol.buttons.factory_tilt`.
+REPEATING_TILT_ONLY_PIDS = frozenset({
+    0x00E2,  # Basilisk V4 Pro, on the cable
+    0x00E3,  # Basilisk V4 Pro, on its receiver
 })
 
 #: Product ids whose sensor settings (rotation, lift-off distances) have been
@@ -209,6 +229,22 @@ _PROFILE_NAME = slice(0x10, 0x74)
 #: never says "that was the last" must not keep the daemon reading for good.
 _MACRO_IDS_MAX = 256
 _MACRO_BYTES_MAX = 0x4000
+
+#: The most buttons a reply has room for: 80 argument bytes, less the count.
+_BUTTON_IDS_MAX = 79
+
+#: A mouse on its receiver may answer BUSY or TIMEOUT until the radio has
+#: carried the reply; basilisk-v4-pro-macos found that asking again every 20 ms
+#: for up to half a second gets it.
+_ONBOARD_RETRY_DELAY = 0.020
+_ONBOARD_RETRY_TIME = 0.5
+#: Replies worth asking again after.  A refusal is an answer, and is not here.
+_NOT_YET = (Status.BUSY, Status.TIMEOUT)
+
+#: Failures in a row after which the button probe gives up.  One is not enough
+#: on a slow receiver, and waiting out every button would take longer than a
+#: client waits for the daemon.
+_PROBE_FAILURES_MAX = 3
 
 
 def _clamp(value, low, high):
@@ -1131,6 +1167,31 @@ class RazerDevice:
         request.set_arguments(0, args)
         return self._send_own(request)
 
+    def _onboard_read(self, command_class: int, command_id: int, size: int,
+                      args: bytes = b'', probe: bool = False,
+                      accept: Optional[Callable[[bytes], bool]] = None) -> bytes:
+        """An onboard-memory read, asked again while the mouse is not ready.
+
+        `accept` looks at the reply's arguments and says whether they answer
+        this request: the transport only matches the command, so a late reply
+        about another button would pass for this one's.
+        """
+        give_up = time.monotonic() + _ONBOARD_RETRY_TIME
+        while True:
+            try:
+                reply = self._onboard(command_class, command_id, size, args, probe=probe)
+                if accept is None or accept(reply):
+                    return reply
+                error = DeviceError('{0} answered 0x{1:02x},0x{2:02x} about something else'.format(
+                    self.name, command_class, command_id))
+            except DeviceError as failed:
+                if failed.status not in _NOT_YET:
+                    raise
+                error = failed
+            if time.monotonic() >= give_up:
+                raise error
+            time.sleep(_ONBOARD_RETRY_DELAY)
+
     def _send_own(self, request: RazerReport) -> bytes:
         """Send a command that is not one of upstream's; the reply's arguments."""
         request.transaction_id = self._own_txid()
@@ -1150,20 +1211,23 @@ class RazerDevice:
         For a mouse not yet known to have the Basilisk V3's memory (issue #24):
         only commands that read are sent, so one that does not take them
         answers with an error and is left as it was.  Each step that fails is
-        listed in ``errors``; the bindings are of the active profile.
+        listed in ``errors``; the bindings are of the active profile.  A button
+        that cannot be read does not end it, a refusal or a few failures in a
+        row do.
         """
         if self.info.type != 'mouse':
             raise NotSupported('{0} is not a mouse'.format(self.name))
         found: dict = {'verified': self.info.pid in ONBOARD_BUTTON_PIDS, 'errors': [],
                        'profiles': [], 'active': None, 'bindings': []}
 
-        def read(what, command_class, command_id, size, args=b''):
+        def read(what, command_class, command_id, size):
             try:
-                return self._onboard(command_class, command_id, size, args, probe=True)
+                return self._onboard_read(command_class, command_id, size, probe=True)
             except DeviceError as error:
                 found['errors'].append('{0}: {1}'.format(what, error))
                 return None
 
+        rows = {}
         with self._lock:
             inventory = read('profiles', 0x05, 0x81, 0x00)
             if inventory is not None:
@@ -1177,19 +1241,40 @@ class RazerDevice:
                                    if not e.startswith('active profile:')]
             # A mouse with no profile list keeps the bindings in use as profile 0.
             profile = found['active'] or (1 if found['profiles'] else 0)
-            listed = read('buttons', 0x02, 0x84, 0x50)
-            ids = [i for i in listed[1:1 + listed[0]] if i] if listed is not None else []
-            for button in ids[:32]:
-                for layer_name, layer in buttons.LAYERS.items():
-                    reply = read('button 0x{0:02x} {1}'.format(button, layer_name),
-                                 0x02, 0x8C, 0x0A, bytes((profile, button, layer)))
-                    if reply is None:
-                        return found        # the rest would fail the same way
-                    binding = buttons.Binding.from_raw(reply[3], reply[4], reply[5:10])
-                    found['bindings'].append(dict(buttons.binding_to_dict(binding),
-                                                  button=button, layer=layer_name,
-                                                  name=buttons.button_name(button)))
+            ids = []
+            try:
+                ids = self._button_ids(probe=True)[:32]
+            except DeviceError as error:
+                found['errors'].append('buttons: {0}'.format(error))
+            failures = 0
+            for layer_name, button in self._reading_order(ids):
+                try:
+                    binding = self._read_binding(profile, button, buttons.LAYERS[layer_name],
+                                                 probe=True)
+                except DeviceError as error:
+                    found['errors'].append('button 0x{0:02x} {1}: {2}'.format(
+                        button, layer_name, error))
+                    failures += 1
+                    if error.status == Status.NOT_SUPPORTED or failures == _PROBE_FAILURES_MAX:
+                        break               # the rest would fail the same way
+                    continue
+                failures = 0
+                rows[button, layer_name] = dict(buttons.binding_to_dict(binding),
+                                                button=button, layer=layer_name,
+                                                name=buttons.button_name(button))
+        found['bindings'] = [rows[button, layer] for button in ids for layer in buttons.LAYERS
+                             if (button, layer) in rows]
         return found
+
+    @staticmethod
+    def _reading_order(ids) -> list:
+        """``(layer name, button)`` for a whole profile, one layer after the other.
+
+        Never one button twice running: a reply names its button but not
+        reliably its layer, so a late one about the same button could not be
+        told from the answer.
+        """
+        return [(layer, button) for layer in buttons.LAYERS for button in ids]
 
     @staticmethod
     def _onboard_ids(profile, button, layer) -> tuple:
@@ -1216,7 +1301,7 @@ class RazerDevice:
                 # No profile button, so no list (the Viper Ultimate): the bindings
                 # in use are profile 0, which reads and writes like any other.
                 return {'active': 0, 'max': 0, 'profiles': [{'id': 0, 'name': None}]}
-            active = self.get_active_onboard_profile()
+            active = self._active_profile(self._onboard_read)
             profiles = [{'id': pid, 'name': self._onboard_profile_name(pid)}
                         for pid in inventory[1:] if pid]
         return {'active': active, 'max': inventory[0], 'profiles': profiles}
@@ -1224,7 +1309,7 @@ class RazerDevice:
     def _profile_inventory(self) -> Optional[bytes]:
         """The mouse's profile list (count, then ids), or ``None`` if it keeps none."""
         try:
-            inventory = self._onboard(0x05, 0x81, 0x00)
+            inventory = self._onboard_read(0x05, 0x81, 0x00)
         except DeviceError as error:
             if error.status not in (Status.FAILURE, Status.NOT_SUPPORTED):
                 raise
@@ -1242,10 +1327,14 @@ class RazerDevice:
         """The profile the mouse is on -- one read, cheap enough to poll for the
         profile button.  ``None`` on firmware that cannot tell; a mouse that
         lists only one profile is always on it, even when it cannot say so."""
+        # Not asked again while the mouse is busy: the next poll does that.
+        return self._active_profile(self._onboard)
+
+    def _active_profile(self, read: Callable[..., bytes]) -> Optional[int]:
         if self._single_profile:
             return 0  # agrees with get_onboard_profiles, so nothing looks switched
         try:
-            return self._onboard(0x05, 0x84, 0x00)[0]
+            return read(0x05, 0x84, 0x00)[0]
         except DeviceError as error:
             if error.status not in (Status.FAILURE, Status.NOT_SUPPORTED):
                 raise  # busy or timed out: say so rather than guess
@@ -1260,14 +1349,14 @@ class RazerDevice:
         if type(profile) is not int:
             raise ValueError('profile must be a number, got {0!r}'.format(profile))
         with self._lock:
-            inventory = self._onboard(0x05, 0x81, 0x00)
+            inventory = self._onboard_read(0x05, 0x81, 0x00)
             listed = [p for p in inventory[1:] if p]
             if len(listed) == 1:
                 self._only_listed_profile = listed[0]
             if profile not in listed:
                 raise ValueError('{0} has no profile {1}'.format(self.name, profile))
             self._onboard(0x05, 0x04, 0x01, bytes((profile,)))
-            now = self.get_active_onboard_profile()
+            now = self._active_profile(self._onboard_read)
             if now != profile:
                 raise DeviceError('{0} is still on profile {1}'.format(self.name, now))
 
@@ -1287,11 +1376,30 @@ class RazerDevice:
 
     def get_buttons(self) -> list:
         """The buttons the mouse can bind, in its own order: ``[{id, name}]``."""
-        reply = self._onboard(0x02, 0x84, 0x50)
-        return [{'id': i, 'name': buttons.button_name(i)} for i in reply[1:1 + reply[0]]]
+        return [{'id': i, 'name': buttons.button_name(i)} for i in self._button_ids()]
 
-    def _read_binding(self, profile: int, button: int, layer: int) -> buttons.Binding:
-        reply = self._onboard(0x02, 0x8C, 0x0A, bytes((profile, button, layer)))
+    def _button_ids(self, probe: bool = False) -> list:
+        """The mouse's own button list.  An error when it gives none that makes sense:
+        a list from a table here could offer buttons this mouse does not have."""
+        try:
+            reply = self._onboard_read(0x02, 0x84, 0x50, probe=probe)
+        except DeviceError as error:
+            raise DeviceError('could not read the button list: {0}'.format(error),
+                              status=error.status) from error
+        ids = [i for i in reply[1:1 + reply[0]] if i] if reply[0] <= _BUTTON_IDS_MAX else []
+        if not ids:
+            raise DeviceError('could not read the button list: {0} counts {1} buttons'.format(
+                self.name, reply[0]))
+        return ids
+
+    def _read_binding(self, profile: int, button: int, layer: int,
+                      probe: bool = False) -> buttons.Binding:
+        # Profile 0, the live copy, may come back as the profile it is a copy
+        # of; that it is echoed as 0 was seen on one mouse only.  The third byte
+        # is not the layer on every mouse (rztray reads a 1 whatever was asked).
+        reply = self._onboard_read(
+            0x02, 0x8C, 0x0A, bytes((profile, button, layer)), probe=probe,
+            accept=lambda r: r[1] == button and (not profile or r[0] == profile))
         return buttons.Binding.from_raw(reply[3], reply[4], reply[5:10])
 
     def get_button_binding(self, profile: int, button: int, layer='normal') -> dict:
@@ -1307,20 +1415,58 @@ class RazerDevice:
 
     def _set_binding(self, profile: int, button: int, layer: int,
                      new: buttons.Binding) -> buttons.Binding:
-        """Write, read back, and put the old binding back if the mouse disagrees."""
+        """Write, read back, and put the old binding back if the mouse disagrees.
+
+        Nothing is written unless the old binding could be read first.
+        """
         old = self._read_binding(profile, button, layer)
-        self._write_binding(profile, button, layer, new)
-        got = self._read_binding(profile, button, layer)
-        if got != new:
-            self._write_binding(profile, button, layer, old)
-            back = self._read_binding(profile, button, layer)
-            outcome = ('old binding restored' if back == old else
-                       'restore FAILED, it is now {0} (was {1})'.format(
-                           buttons.describe(back), buttons.describe(old)))
-            raise DeviceError('{0} kept {1} instead of {2} on {3}; {4}'.format(
+        got, error = self._write_and_check(profile, button, layer, new)
+        if got is not None and got.same_as(new):
+            return old
+        if got is None:
+            problem = 'could not check {0} on {1} ({2})'.format(
+                buttons.describe(new), buttons.button_name(button), error)
+        else:
+            problem = '{0} kept {1} instead of {2} on {3}'.format(
                 self.name, buttons.describe(got), buttons.describe(new),
-                buttons.button_name(button), outcome))
-        return old
+                buttons.button_name(button))
+        try:
+            back, trouble = self._write_and_check(profile, button, layer, old)
+        except DeviceError as refused:
+            back, trouble = None, refused
+        if back is None:
+            outcome = ('the old binding was sent back, but what the button does now is '
+                       'UNKNOWN (it was {0}): {1}'.format(buttons.describe(old), trouble))
+        elif back.same_as(old):
+            outcome = 'old binding restored'
+        else:
+            outcome = 'restore FAILED, it is now {0} (was {1})'.format(
+                buttons.describe(back), buttons.describe(old))
+        raise DeviceError('{0}; {1}'.format(problem, outcome),
+                          status=error.status if error is not None else None)
+
+    def _write_and_check(self, profile: int, button: int, layer: int,
+                         binding: buttons.Binding) -> tuple:
+        """Write, then what the mouse holds: ``(binding, None)`` or ``(None, error)``.
+
+        A write the mouse refuses raises: it changed nothing.  Any other failed
+        write may have landed with only its answer lost, so the readback decides.
+        """
+        try:
+            self._write_binding(profile, button, layer, binding)
+        except DeviceError as error:
+            if error.status in (Status.FAILURE, Status.NOT_SUPPORTED):
+                raise
+            logger.debug('no answer to a binding write, reading it back', exc_info=True)
+        try:
+            got = self._read_binding(profile, button, layer)
+            if not got.same_as(binding):
+                # A late reply to the read before the write names this button too.
+                time.sleep(_ONBOARD_RETRY_DELAY)
+                got = self._read_binding(profile, button, layer)
+        except DeviceError as error:
+            return None, error
+        return got, None
 
     def set_button_binding(self, profile: int, button: int, action: str,
                            layer='normal') -> dict:
@@ -1328,6 +1474,8 @@ class RazerDevice:
         self._require_onboard()
         profile, button, layer = self._onboard_ids(profile, button, layer)
         new = buttons.parse_action(str(action))
+        if self.info.pid in REPEATING_TILT_ONLY_PIDS:
+            new = buttons.factory_tilt(new)
         with self._lock:
             return buttons.binding_to_dict(self._set_binding(profile, button, layer, new))
 
@@ -1335,13 +1483,15 @@ class RazerDevice:
         """Every binding of one profile, both layers, in razerbind's file format."""
         self._require_onboard()
         profile = self._onboard_ids(profile, 1, 0)[0]
-        rows = []
+        read = {}
         with self._lock:
-            for entry in self.get_buttons():
-                for layer in buttons.LAYERS.values():
-                    binding = self._read_binding(profile, entry['id'], layer)
-                    rows.append({'button': entry['id'], 'layer': layer, 'fn': binding.fn,
-                                 'size': binding.size, 'data': list(binding.data)})
+            ids = self._button_ids()
+            for layer_name, button in self._reading_order(ids):
+                layer = buttons.LAYERS[layer_name]
+                read[button, layer] = self._read_binding(profile, button, layer)
+        rows = [{'button': button, 'layer': layer, 'fn': read[button, layer].fn,
+                 'size': read[button, layer].size, 'data': list(read[button, layer].data)}
+                for button in ids for layer in buttons.LAYERS.values()]
         return {'profile': profile, 'bindings': rows}
 
     def restore_button_bindings(self, doc: dict) -> int:
@@ -1360,10 +1510,11 @@ class RazerDevice:
         except KeyError as error:
             # A missing field is a bad document, not a bug in the daemon.
             raise ValueError('backup is missing {0}'.format(error)) from None
+        rows.sort(key=lambda row: row[2])  # by layer, see _reading_order
         written = 0
         with self._lock:
             for profile, button, layer, want in rows:
-                if self._read_binding(profile, button, layer) != want:
+                if not self._read_binding(profile, button, layer).same_as(want):
                     self._set_binding(profile, button, layer, want)
                     written += 1
         return written
@@ -1481,6 +1632,9 @@ class RazerDevice:
                              if self.info.pid in LINK_QUALITY_PIDS else None),
             'custom_frame': self._feature('write:matrix_custom_frame', 'set_key_row'),
             'onboard_buttons': self.info.pid in ONBOARD_BUTTON_PIDS,
+            # Whether a button can scroll sideways once, not only repeat it.
+            'onboard_single_tilt': (self.info.pid in ONBOARD_BUTTON_PIDS
+                                    and self.info.pid not in REPEATING_TILT_ONLY_PIDS),
             'software_effects': self._software_effects_possible(),
             'transport': {
                 'path': self.transport.info.path,

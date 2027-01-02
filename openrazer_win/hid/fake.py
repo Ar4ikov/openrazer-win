@@ -309,6 +309,34 @@ def _viper_v4_seed() -> dict:
     return {'max': 1, 'active': None, 'active_fails': True, 'profiles': [1],
             'names': {}, 'buttons': buttons, 'bindings': bindings, 'macros': {}}
 
+
+def _basilisk_v4_pro_seed() -> dict:
+    """Onboard memory of a Basilisk V4 Pro fresh from the factory (discussion #75).
+
+    The ids and the normal layer are what fn-milans/Serpentine and
+    DhanwanthParameswar/basilisk-v4-pro-macos read on real units, each with the
+    length byte the mouse gives: the wheel tilt says 1 and uses three bytes.
+    Assumed here: the order of the list, which no source gives (the Basilisk V4
+    HyperSpeed's is followed), and a Hypershift layer that repeats the normal one.
+    """
+    factory = {
+        0x01: (0x01, 1, (0x01,)), 0x02: (0x01, 1, (0x02,)), 0x03: (0x01, 1, (0x03,)),
+        0x04: (0x01, 1, (0x04,)), 0x05: (0x01, 1, (0x05,)),
+        0x34: (0x0E, 1, (0x68, 0x00, 0x14)), 0x35: (0x0E, 1, (0x69, 0x00, 0x14)),
+        0x60: (0x06, 1, (0x06,)), 0x6A: (0x12, 1, (0x01,)), 0x0E: (0x07, 1, (0x04,)),
+        0x39: (0x0C, 1, (0x39,)), 0x80: (0x00, 1, (0x00,)),
+        0x09: (0x01, 1, (0x09,)), 0x0A: (0x01, 1, (0x0A,)),
+    }
+    bindings = {(profile, button, layer): (fn, size, bytes(data).ljust(5, b'\0'))
+                for button, (fn, size, data) in factory.items()
+                for profile in (0, 1) for layer in (0, 1)}
+    return {'max': 5, 'active': 1, 'profiles': [1], 'names': {},
+            'buttons': list(factory), 'bindings': bindings, 'macros': {}}
+
+
+#: Products with the Basilisk V4 Pro's buttons: on the cable and on its receiver.
+BASILISK_V4_PRO_PIDS = frozenset({0x00E2, 0x00E3})
+
 #: Mice that ignore the plain DPI command and only go by the DPI stages of
 #: their active profile: the Basilisk V4 Pro, wired and on its receiver
 #: (openrazer/openrazer#2975).  A DPI write leaves them as they were, and the
@@ -921,6 +949,12 @@ class FakeDeviceState:
         #: Upcoming onboard reads answered BUSY, as a slow mouse does; the
         #: transport hands that reply back as if it were the answer.
         self.busy_reads = 0
+        #: Upcoming binding reads answered with the reply to the one before, as
+        #: one that came late over the radio is.
+        self.stale_reads = 0
+        self.last_binding_reply = None
+        #: Upcoming binding writes that land, but are answered with a timeout.
+        self.lost_write_answers = 0
         #: Upcoming binding writes the mouse stores wrongly.
         self.corrupt_writes = 0
         #: A mouse that acknowledges a profile switch and stays where it was.
@@ -1115,6 +1149,8 @@ class FakeRazerDevice:
             self.state.onboard = _single_profile_seed()
         elif product_id in VIPER_V4_ONBOARD_PIDS:
             self.state.onboard = _viper_v4_seed()
+        elif product_id in BASILISK_V4_PRO_PIDS:
+            self.state.onboard = _basilisk_v4_pro_seed()
         self.state.dpi_from_stages = product_id in STAGE_DPI_PIDS
         if headset and v3x:
             self.headset = FakeHeadsetV3X(self.state.serial,
@@ -1396,6 +1432,11 @@ class FakeRazerDevice:
             else:
                 fn, size, data = onboard['bindings'][key]
                 response.set_arguments(3, bytes([fn, size]) + data)
+                late, self.state.last_binding_reply = (self.state.last_binding_reply,
+                                                       bytes(response.arguments))
+                if self.state.stale_reads and late is not None:
+                    self.state.stale_reads -= 1
+                    response.set_arguments(0, late)
         elif (cls, cmd) == (0x02, 0x0C):
             key = (args[0], args[1], args[2])
             if key[1] not in onboard['buttons'] or key[2] not in (0, 1):
@@ -1408,6 +1449,9 @@ class FakeRazerDevice:
             onboard['bindings'][key] = (args[3], args[4], data)
             if key[0] == onboard['active']:  # profile 0 mirrors the active one
                 onboard['bindings'][(0,) + key[1:]] = (args[3], args[4], data)
+            if self.state.lost_write_answers:
+                self.state.lost_write_answers -= 1
+                response.status = Status.TIMEOUT
         return response
 
     def _respond_macro(self, cmd: int, args, response: RazerReport) -> None:

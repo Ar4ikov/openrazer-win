@@ -1,4 +1,4 @@
-"""Onboard button remapping and profile reading (Basilisk V3)."""
+"""Onboard button remapping and profile reading."""
 from __future__ import annotations
 
 import pytest
@@ -173,7 +173,7 @@ def test_onboard_reports_use_the_device_transaction_id(basilisk):
 
 def test_a_busy_read_is_an_error_not_a_binding(basilisk):
     device, fake = basilisk
-    fake.state.busy_reads = 1
+    fake.state.busy_reads = 10000  # for longer than it is asked again
     with pytest.raises(DeviceError):
         device.get_button_binding(1, 1)
 
@@ -276,7 +276,7 @@ def test_a_rollback_that_fails_says_so(basilisk):
 
 def test_a_busy_read_before_a_write_writes_nothing(basilisk):
     device, fake = basilisk
-    fake.state.busy_reads = 1
+    fake.state.busy_reads = 10000  # for longer than it is asked again
     with pytest.raises(DeviceError):
         device.set_button_binding(1, 5, 'middle')
     assert not onboard_reports(fake, 0x0C)
@@ -537,6 +537,257 @@ def test_the_viper_v4_pro_backup_and_restore(persistence):
         assert viper.get_button_binding(1, 4)['action'] == 'back'
     finally:
         viper.transport.close()
+
+
+# -- length bytes that say less than the binding uses (discussion #75) ---------
+
+TILT = Binding.from_raw(0x0E, 1, bytes([0x68, 0x00, 0x14, 0, 0]))
+SHORT_CLUTCH = Binding.from_raw(0x06, 1, bytes([0x05, 0x01, 0x90, 0x01, 0x90]))
+
+
+def test_data_past_a_short_length_byte_is_kept():
+    for binding, text in ((TILT, 'turbo:tiltleft:20'), (SHORT_CLUTCH, 'dpi:clutch:400')):
+        assert describe(binding) == text
+        back = binding_from_dict(binding_to_dict(binding))
+        assert back == binding and back.size == 1
+
+
+def test_only_the_bytes_a_function_uses_are_compared():
+    assert TILT.same_as(parse_action('turbo:tiltleft:20'))            # length 1 and 3
+    assert not TILT.same_as(parse_action('turbo:tiltleft:21'))
+    assert parse_action('off').same_as(Binding.from_raw(0, 1, bytes(5)))
+    left_over = Binding.from_raw(1, 1, bytes([3, 0, 0x14, 0, 0]))
+    assert parse_action('middle').same_as(left_over)
+    assert not parse_action('dpi:clutch:400').same_as(parse_action('dpi:clutch:800'))
+    # A function not decoded here is compared as far as its length byte says.
+    assert not Binding.from_raw(0x22, 2, bytes([1, 2])).same_as(
+        Binding.from_raw(0x22, 2, bytes([1, 3])))
+
+
+def test_a_backup_that_lost_the_repeat_rate_gets_the_factory_one():
+    """What the version before wrote for a V4 Pro's tilt, and for a short clutch."""
+    tilt = binding_from_dict({'fn': 0x0E, 'size': 1, 'data': [0x69, 0, 0, 0, 0]})
+    assert (tilt.data, tilt.size) == (bytes([0x69, 0x00, 0x14, 0, 0]), 1)
+    assert describe(binding_from_dict({'fn': 6, 'size': 1, 'data': [5]})) == 'dpi:clutch:400'
+    # One that says it is whole is left alone.
+    assert binding_from_dict({'fn': 0x0E, 'size': 3, 'data': [0x69, 0, 0]}).data[2] == 0
+
+
+# -- every button of the Basilisk V4 Pro (discussion #75) -----------------------
+
+@pytest.fixture(params=[0x00E2, 0x00E3])
+def v4_pro(request, persistence):
+    device, fake = make_device(request.param, persistence)
+    yield device, fake
+    device.transport.close()
+
+
+def stored(fake, button, layer=0, profile=1):
+    return fake.state.onboard['bindings'][(profile, button, layer)]
+
+
+def test_the_basilisk_v4_pro_lists_its_buttons(v4_pro):
+    device, fake = v4_pro
+    caps = device.capabilities()
+    assert caps['onboard_buttons'] is True and caps['onboard_single_tilt'] is False
+    assert device.get_onboard_profiles() == {
+        'active': 1, 'max': 5, 'profiles': [{'id': 1, 'name': None}]}
+    does = {b['name']: device.get_button_binding(1, b['id'])['action']
+            for b in device.get_buttons()}
+    assert does == {
+        'left': 'left', 'right': 'right', 'middle': 'middle', 'back': 'back',
+        'forward': 'forward', 'wheelup': 'wheelup', 'wheeldown': 'wheeldown',
+        'tiltleft': 'turbo:tiltleft:20', 'tiltright': 'turbo:tiltright:20',
+        'dpi': 'dpi:cycle', 'wheelmode': 'wheelmode', 'profile': 'profile:next',
+        'trigger': 'hypershift', 'sidefront': 'off'}
+    assert all(r.transaction_id == 0x1F for r in onboard_reports(fake))
+
+
+def test_the_basilisk_v3_still_scrolls_sideways_once(basilisk):
+    device, fake = basilisk
+    assert device.capabilities()['onboard_single_tilt'] is True
+    device.set_button_binding(1, 4, 'turbo:tiltleft:20')
+    assert stored(fake, 4) == (0x0E, 3, bytes([0x68, 0x00, 0x14, 0, 0]))  # as it stores it
+
+
+def test_every_v4_pro_button_goes_back_byte_for_byte(v4_pro):
+    device, fake = v4_pro
+    for layer in (0, 1):
+        fake.state.onboard['bindings'][(1, 5, layer)] = (6, 1, SHORT_CLUTCH.data)
+    before = dict(fake.state.onboard['bindings'])
+    doc = device.backup_button_bindings(1)
+    assert [(r['button'], r['layer']) for r in doc['bindings']] == [
+        (b['id'], layer) for b in device.get_buttons() for layer in (0, 1)]
+    for entry in device.get_buttons():
+        for layer in ('normal', 'hypershift'):
+            device.set_button_binding(1, entry['id'], 'key:f13', layer)
+    assert stored(fake, 0x39) == stored(fake, 0x80, 1) == (2, 2, bytes([0, 0x68, 0, 0, 0]))
+    assert device.restore_button_bindings(doc) == 28
+    assert {k: v for k, v in fake.state.onboard['bindings'].items() if k[0]} == {
+        k: v for k, v in before.items() if k[0]}
+
+
+def test_the_v4_pro_tilt_is_written_as_the_factory_has_it(v4_pro):
+    device, fake = v4_pro
+    device.set_button_binding(1, 0x80, 'turbo:tiltright:20')
+    assert bytes(onboard_reports(fake, 0x0C)[-1].arguments[:10]) == bytes(
+        [1, 0x80, 0, 0x0E, 1, 0x69, 0x00, 0x14, 0, 0])
+
+
+def test_a_v4_pro_rollback_is_byte_for_byte(v4_pro):
+    device, fake = v4_pro
+    fake.state.corrupt_writes = 1
+    with pytest.raises(DeviceError, match='old binding restored'):
+        device.set_button_binding(1, 0x34, 'middle')
+    assert stored(fake, 0x34) == (0x0E, 1, TILT.data)
+
+
+# -- late and missing replies ---------------------------------------------------
+
+def test_a_reply_about_another_button_is_not_taken(v4_pro):
+    device, fake = v4_pro
+    device.get_button_binding(1, 4)
+    fake.state.stale_reads = 1
+    assert device.get_button_binding(1, 0x34)['action'] == 'turbo:tiltleft:20'
+    fake.state.stale_reads = 1
+    assert device.set_button_binding(1, 0x39, 'middle')['action'] == 'hypershift'
+
+
+def test_a_reply_about_another_profile_is_not_taken(basilisk):
+    device, fake = basilisk
+    device.set_button_binding(2, 4, 'middle')
+    device.get_button_binding(1, 4)
+    fake.state.stale_reads = 1
+    assert device.get_button_binding(2, 4)['action'] == 'middle'
+
+
+def test_only_ever_another_buttons_reply_is_an_error_and_writes_nothing(v4_pro):
+    device, fake = v4_pro
+    device.get_button_binding(1, 4)
+    fake._respond_onboard = _always(fake, lambda args: args.__setitem__(1, 4))
+    with pytest.raises(DeviceError, match='something else'):
+        device.set_button_binding(1, 5, 'middle')
+    assert not onboard_reports(fake, 0x0C)
+
+
+def test_the_third_byte_of_a_reply_is_ignored(v4_pro):
+    device, fake = v4_pro
+    fake._respond_onboard = _always(fake, lambda args: args.__setitem__(2, 1))
+    assert device.get_button_binding(1, 5)['action'] == 'forward'
+
+
+def _always(fake, change):
+    respond = fake._respond_onboard
+
+    def changed(request, response):
+        reply = respond(request, response)
+        if (request.command_class, request.command_id) == (0x02, 0x8C):
+            args = bytearray(reply.arguments)
+            change(args)
+            reply.set_arguments(0, bytes(args))
+        return reply
+    return changed
+
+
+def test_a_stale_reply_to_the_read_before_a_write_is_asked_again(v4_pro, monkeypatch):
+    device, fake = v4_pro
+    write = device._write_binding
+
+    def late(*args):
+        fake.state.stale_reads = 1
+        write(*args)
+    monkeypatch.setattr(device, '_write_binding', late)
+    device.set_button_binding(1, 5, 'middle')
+    assert len(onboard_reports(fake, 0x0C)) == 1
+    assert stored(fake, 5) == (1, 1, bytes([3, 0, 0, 0, 0]))
+
+
+def test_a_busy_mouse_is_asked_again(v4_pro):
+    device, fake = v4_pro
+    for read in (lambda: device.get_button_binding(1, 0x39), device.get_buttons,
+                 device.get_onboard_profiles):
+        fake.state.busy_reads = 2
+        assert read()
+        assert fake.state.busy_reads == 0
+    assert device.get_onboard_profiles()['active'] == 1
+
+
+def test_a_refused_read_is_not_asked_again(v4_pro):
+    device, fake = v4_pro
+    fake._respond_onboard = _refuse
+    with pytest.raises(DeviceError) as raised:
+        device.get_button_binding(1, 5)
+    assert raised.value.status == 0x05
+    assert len(onboard_reports(fake)) == 1
+
+
+def test_a_write_whose_answer_is_lost_still_counts(v4_pro):
+    from openrazer_win.core import transport
+    device, fake = v4_pro
+    fake.state.lost_write_answers = transport.MAX_ATTEMPTS
+    assert device.set_button_binding(1, 5, 'middle')['action'] == 'forward'
+    assert stored(fake, 5)[2][0] == 3
+
+
+def _deaf_after_write(device, fake, monkeypatch, writes):
+    """Reads stay busy after a write, until there have been `writes` of them."""
+    write = device._write_binding
+
+    def then_busy(*args):
+        write(*args)
+        done = len(onboard_reports(fake, 0x0C))
+        fake.state.busy_reads = 0 if done >= writes else 10000
+    monkeypatch.setattr(device, '_write_binding', then_busy)
+
+
+def test_a_write_that_cannot_be_checked_is_put_back(v4_pro, monkeypatch):
+    device, fake = v4_pro
+    _deaf_after_write(device, fake, monkeypatch, writes=2)
+    with pytest.raises(DeviceError, match='could not check middle on tiltleft.*restored'):
+        device.set_button_binding(1, 0x34, 'middle')
+    assert stored(fake, 0x34) == (0x0E, 1, TILT.data)
+
+
+def test_a_mouse_that_stops_answering_leaves_the_state_unknown(v4_pro, monkeypatch):
+    device, fake = v4_pro
+    _deaf_after_write(device, fake, monkeypatch, writes=99)
+    with pytest.raises(DeviceError, match='UNKNOWN .it was hypershift'):
+        device.set_button_binding(1, 0x39, 'middle')
+    assert stored(fake, 0x39) == (0x0C, 1, bytes([0x39, 0, 0, 0, 0]))
+
+
+@pytest.mark.parametrize('count', [0, 80, 0xFF])
+def test_a_button_list_that_makes_no_sense_is_an_error(v4_pro, count):
+    device, fake = v4_pro
+    respond = fake._respond_onboard
+
+    def odd(request, response):
+        reply = respond(request, response)
+        if (request.command_class, request.command_id) == (0x02, 0x84):
+            reply.set_argument(0, count)
+        return reply
+    fake._respond_onboard = odd
+    with pytest.raises(DeviceError, match='could not read the button list'):
+        device.get_buttons()
+    with pytest.raises(DeviceError, match='could not read the button list'):
+        device.backup_button_bindings(1)
+    found = device.probe_onboard_buttons()
+    assert found['bindings'] == [] and 'button list' in found['errors'][0]
+
+
+def test_the_probe_goes_on_past_one_button(v4_pro):
+    device, fake = v4_pro
+    del fake.state.onboard['bindings'][(1, 2, 0)]  # refuses that one
+    found = device.probe_onboard_buttons()
+    assert len(found['bindings']) == 27 and len(found['errors']) == 1
+    assert 'button 0x02 normal' in found['errors'][0]
+
+
+def test_the_probe_gives_up_on_a_mouse_that_answers_no_button(v4_pro):
+    device, fake = v4_pro
+    fake.state.onboard['bindings'].clear()
+    found = device.probe_onboard_buttons()
+    assert found['bindings'] == [] and len(found['errors']) == 3
 
 
 def test_the_cli_names_an_old_daemon(monkeypatch, capsys):
