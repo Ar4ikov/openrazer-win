@@ -673,14 +673,15 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                     });
                 });
             }
-            if caps["dongle_leds"].is_object() {
+            // Not before they were read: all three are written at once, so a
+            // guess at the other two would switch them off.
+            if let (true, Some(mut dongle)) = (caps["dongle_leds"].is_object(), edit.dongle) {
                 let modes: Vec<String> = caps["dongle_leds"]["modes"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_string)).collect();
-                let mut leds = edit.dongle.unwrap_or(super::edit::DongleEdit { leds: [0, 0, 0] }).leds;
-                let before = leds;
+                let before = dongle.leds;
                 let quality = snap.details.get(&serial).and_then(|d| d.link_quality);
                 widgets::group(ui, t("Receiver"), |g| {
                     g.intro(t("The three lights on the wireless receiver."));
-                    for (index, led) in leds.iter_mut().enumerate() {
+                    for (index, led) in dongle.leds.iter_mut().enumerate() {
                         let label = tf("LED {}", &[&(index + 1)]);
                         g.field(&label, "", |ui| {
                             let current = *led;
@@ -704,8 +705,9 @@ fn performance(app: &mut App, ui: &mut egui::Ui, device: &Device, snap: &Snapsho
                         });
                     }
                 });
-                if leds != before {
-                    edit.dongle = Some(super::edit::DongleEdit { leds });
+                if dongle.leds != before {
+                    let leds = dongle.leds;
+                    edit.dongle = Some(dongle);
                     send.push(Command::Call {
                         serial: serial.clone(),
                         method: "set_hyperpolling_wireless_dongle_multi_indicator_led_modes".into(),

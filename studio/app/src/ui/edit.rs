@@ -139,6 +139,17 @@ impl SensorEdit {
         }
     }
 
+    /// This, just read, with what the mouse cannot say taken from what was
+    /// there `before`: the angle last chosen, and a switch turned on at 0°, so
+    /// that the slider under it can be reached.
+    fn after(mut self, before: Option<SensorEdit>) -> SensorEdit {
+        if let (0, Some(before)) = (self.rotation, before) {
+            self.last_rotation = before.last_rotation;
+            self.rotation_on = before.rotation_on && before.rotation == 0;
+        }
+        self
+    }
+
     pub fn set_rotation_on(&mut self, on: bool) {
         if on {
             self.rotation_on = true;
@@ -358,14 +369,8 @@ impl DeviceEdit {
         self.scroll_acceleration = detail.scroll_acceleration.or(self.scroll_acceleration);
         self.smart_reel = detail.smart_reel.or(self.smart_reel);
         self.wheel = detail.scroll_wheel.as_ref().map(WheelEdit::read).or(self.wheel);
-        let remembered_rotation = self.sensor.map_or(0, |s| s.last_rotation);
-        self.sensor = detail.sensor.as_ref().map(|sensor| {
-            let mut fresh = SensorEdit::read(sensor);
-            if fresh.rotation == 0 {
-                fresh.last_rotation = remembered_rotation;
-            }
-            fresh
-        }).or(self.sensor);
+        let before = self.sensor;
+        self.sensor = detail.sensor.as_ref().map(|sensor| SensorEdit::read(sensor).after(before)).or(before);
         self.dongle = detail.dongle_leds.as_ref().map(DongleEdit::read).or(self.dongle);
         self.keyswitch = detail.keyswitch.clone().or(self.keyswitch.take());
         self.idle_minutes = detail.idle_time.map(|s| s as f32 / 60.0).or(self.idle_minutes);
@@ -446,6 +451,24 @@ mod tests {
         assert_eq!((sensor.rotation_on, sensor.rotation, sensor.last_rotation), (true, -24, -24));
         sensor.set_rotation(12);
         assert_eq!((sensor.rotation, sensor.last_rotation), (12, 12));
+    }
+
+    #[test]
+    fn the_rotation_switch_stays_on_at_zero_until_it_is_turned_off() {
+        let at = |rotation: i64| SensorEdit::read(&json!({ "rotation": rotation, "asymmetric": false, "distance": 2 }));
+        // Turned on with nothing chosen yet: the mouse still says 0.
+        let mut sensor = at(0);
+        sensor.set_rotation_on(true);
+        let mut sensor = at(0).after(Some(sensor));
+        assert!(sensor.rotation_on);
+        sensor.set_rotation(-24);
+        let mut sensor = at(-24).after(Some(sensor));
+        sensor.set_rotation_on(false);
+        let sensor = at(0).after(Some(sensor));
+        assert_eq!((sensor.rotation_on, sensor.rotation, sensor.last_rotation), (false, 0, -24));
+        // Set to 0 elsewhere, a profile say: off.
+        assert!(!at(0).after(Some(at(-24))).rotation_on);
+        assert!(at(12).after(None).rotation_on);
     }
 
     #[test]
