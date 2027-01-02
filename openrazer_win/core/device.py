@@ -299,7 +299,8 @@ class RazerDevice:
             except RecipeError:
                 raise
             except RazerReportError as error:
-                raise DeviceError('{0} failed: {1}'.format(attribute, error)) from error
+                raise DeviceError('{0} failed: {1}'.format(attribute, error),
+                                  status=error.status) from error
         if require_response and env.response is None:
             raise NotSupported(
                 '{0} produced no device response on {1}'.format(attribute, self.name))
@@ -419,13 +420,20 @@ class RazerDevice:
         """Brightness as a percentage.
 
         Some devices accept a brightness but never report one back; upstream's
-        daemon answers those from its persistence file, and so do we.
+        daemon answers those from its persistence file, and so do we.  The same
+        goes for one that says it does not know the command the driver reads it
+        with, as the Huntsman V3 Pro Tenkeyless did until upstream gave it
+        another (openrazer 2f5b02d).
         """
         try:
             attribute = self._brightness_attribute(zone, write=False)
+            env = self.run(attribute, require_response=True)
         except NotSupported:
             return float(self.persistence.get(self.serial, zone, 'brightness') or 0.0)
-        env = self.run(attribute, require_response=True)
+        except DeviceError as error:
+            if error.status != Status.NOT_SUPPORTED:
+                raise
+            return float(self.persistence.get(self.serial, zone, 'brightness') or 0.0)
         raw = env.vars.get('brightness')
         if raw is None:
             raw = env.response.arguments[2]

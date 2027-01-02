@@ -12,10 +12,10 @@ the cable one keeps the same files without it.
 Delete this file once upstream handles the Viper V4 Pro the same way.
 
 diff --git a/daemon/openrazer_daemon/hardware/mouse.py b/daemon/openrazer_daemon/hardware/mouse.py
-index a08083d..d34b020 100644
+index a9f39a7..2fab301 100644
 --- a/daemon/openrazer_daemon/hardware/mouse.py
 +++ b/daemon/openrazer_daemon/hardware/mouse.py
-@@ -2218,3 +2218,7 @@ class RazerViperV4ProWireless(RazerViperV4ProWired):
+@@ -2267,3 +2267,7 @@ class RazerViperV4ProWireless(RazerViperV4ProWired):
      Class for the Razer Viper V4 Pro (Wireless)
      """
      USB_PID = 0x00E6
@@ -24,10 +24,10 @@ index a08083d..d34b020 100644
 +        "set_hyperpolling_wireless_dongle_multi_indicator_led_modes",
 +    ]
 diff --git a/driver/razermouse_driver.c b/driver/razermouse_driver.c
-index 1e3586b..ab35687 100644
+index 81a5046..d14800c 100644
 --- a/driver/razermouse_driver.c
 +++ b/driver/razermouse_driver.c
-@@ -5966,6 +5966,8 @@ static ssize_t razer_attr_read_hyperpolling_wireless_dongle_multi_indicator_led_
+@@ -6215,6 +6215,8 @@ static ssize_t razer_attr_read_hyperpolling_wireless_dongle_multi_indicator_led_
      switch (device->usb_pid) {
      case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
      case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
@@ -36,7 +36,7 @@ index 1e3586b..ab35687 100644
          request.transaction_id.id = 0x1F;
          break;
  
-@@ -6015,6 +6017,8 @@ static ssize_t razer_attr_write_hyperpolling_wireless_dongle_multi_indicator_led
+@@ -6264,6 +6266,8 @@ static ssize_t razer_attr_write_hyperpolling_wireless_dongle_multi_indicator_led
      switch (device->usb_pid) {
      case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
      case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
@@ -45,7 +45,7 @@ index 1e3586b..ab35687 100644
          request.transaction_id.id = 0x1F;
          break;
  
-@@ -7582,8 +7586,6 @@ static int razer_mouse_probe(struct hid_device *hdev, const struct hid_device_id
+@@ -7872,8 +7876,6 @@ static int razer_mouse_probe(struct hid_device *hdev, const struct hid_device_id
          case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRED:
          case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRELESS:
          case USB_DEVICE_ID_RAZER_PRO_CLICK_MINI_RECEIVER:
@@ -54,7 +54,7 @@ index 1e3586b..ab35687 100644
          case USB_DEVICE_ID_RAZER_VIPER_V3_HYPERSPEED:
          case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
          case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
-@@ -7597,6 +7599,19 @@ static int razer_mouse_probe(struct hid_device *hdev, const struct hid_device_id
+@@ -7887,6 +7889,19 @@ static int razer_mouse_probe(struct hid_device *hdev, const struct hid_device_id
              CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_device_idle_time);
              break;
  
@@ -74,7 +74,7 @@ index 1e3586b..ab35687 100644
          case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
              CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_multi_indicator_led_modes);
              fallthrough;
-@@ -8734,8 +8749,6 @@ static void razer_mouse_disconnect(struct hid_device *hdev)
+@@ -9065,8 +9080,6 @@ static void razer_mouse_disconnect(struct hid_device *hdev)
          case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRED:
          case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRELESS:
          case USB_DEVICE_ID_RAZER_PRO_CLICK_MINI_RECEIVER:
@@ -83,7 +83,7 @@ index 1e3586b..ab35687 100644
          case USB_DEVICE_ID_RAZER_VIPER_V3_HYPERSPEED:
          case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
          case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
-@@ -8749,6 +8762,19 @@ static void razer_mouse_disconnect(struct hid_device *hdev)
+@@ -9080,6 +9093,19 @@ static void razer_mouse_disconnect(struct hid_device *hdev)
              device_remove_file(&hdev->dev, &dev_attr_device_idle_time);
              break;
  

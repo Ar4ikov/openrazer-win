@@ -10,10 +10,10 @@ halves of the static effect uses 0x1F: both fail, and the effect with them.
 Delete this file once upstream master sends these two with 0xFF.
 
 diff --git a/driver/razeraccessory_driver.c b/driver/razeraccessory_driver.c
-index e38d7b9..2328b83 100644
+index ecb7c6e..3889be0 100644
 --- a/driver/razeraccessory_driver.c
 +++ b/driver/razeraccessory_driver.c
-@@ -115,7 +115,12 @@ static int razer_set_device_mode(struct razer_accessory_device *device, unsigned
+@@ -119,7 +119,12 @@ static int razer_set_device_mode(struct razer_accessory_device *device, unsigned
      struct razer_report response = {0};
  
      request = razer_chroma_standard_set_device_mode(mode, param);
@@ -27,7 +27,7 @@ index e38d7b9..2328b83 100644
  
      return razer_send_payload(device, &request, &response);
  }
-@@ -758,7 +763,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct
+@@ -785,7 +790,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct
  
          request = get_razer_report(0x0f, 0x02, 0x06);
          request.arguments[2] = 0x08;

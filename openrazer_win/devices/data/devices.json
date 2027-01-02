@@ -5767,6 +5767,42 @@
    "transport": "hid"
   },
   {
+   "class_name": "RazerMouseDockV2Pro",
+   "name": "Razer Mouse Dock V2 Pro",
+   "vid": 5426,
+   "pid": 241,
+   "type": "accessory",
+   "has_matrix": true,
+   "matrix_dims": [
+    1,
+    8
+   ],
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": "https://medias-p1.phoenix.razer.com/sys-master-phoenix-images-container/h93/he2/10458771587102/261008-mouse-dock-v2-pro-1500X1000-6.jpg",
+   "methods": [
+    "get_brightness",
+    "get_device_type_accessory",
+    "set_breath_dual_effect",
+    "set_breath_random_effect",
+    "set_breath_single_effect",
+    "set_brightness",
+    "set_custom_effect",
+    "set_key_row",
+    "set_none_effect",
+    "set_spectrum_effect",
+    "set_static_effect",
+    "set_wave_effect"
+   ],
+   "transport": "hid"
+  },
+  {
    "class_name": "RazerBlackWidowUltimate2012",
    "name": "Razer BlackWidow Ultimate 2012",
    "vid": 5426,
@@ -7095,8 +7131,8 @@
    "dedicated_macro_keys": false,
    "driver_mode": true,
    "wave_dirs": [
-    0,
-    1
+    1,
+    2
    ],
    "poll_rates": null,
    "dpi_max": null,
@@ -11013,6 +11049,53 @@
    "transport": "hid"
   },
   {
+   "class_name": "RazerHuntsmanV3ProTenkeyless8KHz",
+   "name": "Razer Huntsman V3 Pro Tenkeyless 8KHz",
+   "vid": 5426,
+   "pid": 720,
+   "type": "keyboard",
+   "has_matrix": true,
+   "matrix_dims": [
+    6,
+    22
+   ],
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": "https://assets2.razerzone.com/images/pnx.assets/d01af9710e2077e2b88eb9dc6f68f62f/quick-actuation-adjustment-mode.webp",
+   "methods": [
+    "get_brightness",
+    "get_device_type_keyboard",
+    "get_game_mode",
+    "get_keyboard_layout",
+    "get_macro_effect",
+    "get_macro_mode",
+    "set_breath_dual_effect",
+    "set_breath_random_effect",
+    "set_breath_single_effect",
+    "set_brightness",
+    "set_custom_effect",
+    "set_game_mode",
+    "set_key_row",
+    "set_macro_effect",
+    "set_macro_mode",
+    "set_none_effect",
+    "set_reactive_effect",
+    "set_spectrum_effect",
+    "set_starlight_dual_effect",
+    "set_starlight_random_effect",
+    "set_starlight_single_effect",
+    "set_static_effect",
+    "set_wave_effect"
+   ],
+   "transport": "hid"
+  },
+  {
    "class_name": "RazerBlackWidowV4LowProfileTenkeylessHyperSpeedWireless",
    "name": "Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wireless)",
    "vid": 5426,
@@ -11307,6 +11390,97 @@
     "set_reactive_effect",
     "set_ripple_effect",
     "set_ripple_effect_random_colour",
+    "set_spectrum_effect",
+    "set_starlight_dual_effect",
+    "set_starlight_random_effect",
+    "set_starlight_single_effect",
+    "set_static_effect",
+    "set_wave_effect"
+   ],
+   "transport": "hid"
+  },
+  {
+   "class_name": "RazerReclusaXMini65",
+   "name": "Razer Reclusa X Mini 65%",
+   "vid": 5426,
+   "pid": 739,
+   "type": "keyboard",
+   "has_matrix": true,
+   "matrix_dims": [
+    5,
+    16
+   ],
+   "dedicated_macro_keys": false,
+   "driver_mode": true,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": null,
+   "methods": [
+    "get_brightness",
+    "get_device_type_keyboard",
+    "get_game_mode",
+    "set_breath_dual_effect",
+    "set_breath_random_effect",
+    "set_breath_single_effect",
+    "set_brightness",
+    "set_custom_effect",
+    "set_game_mode",
+    "set_key_row",
+    "set_none_effect",
+    "set_reactive_effect",
+    "set_ripple_effect",
+    "set_ripple_effect_random_colour",
+    "set_spectrum_effect",
+    "set_starlight_dual_effect",
+    "set_starlight_random_effect",
+    "set_starlight_single_effect",
+    "set_static_effect",
+    "set_wave_effect"
+   ],
+   "transport": "hid"
+  },
+  {
+   "class_name": "RazerHuntsmanV3ProLowProfileTenkeyless8KHz",
+   "name": "Razer Huntsman V3 Pro Low-profile Tenkeyless 8KHz",
+   "vid": 5426,
+   "pid": 742,
+   "type": "keyboard",
+   "has_matrix": true,
+   "matrix_dims": [
+    6,
+    22
+   ],
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": "https://assets2.razerzone.com/images/pnx.assets/d01af9710e2077e2b88eb9dc6f68f62f/quick-actuation-adjustment-mode.webp",
+   "methods": [
+    "get_brightness",
+    "get_device_type_keyboard",
+    "get_game_mode",
+    "get_keyboard_layout",
+    "get_macro_effect",
+    "get_macro_mode",
+    "set_breath_dual_effect",
+    "set_breath_random_effect",
+    "set_breath_single_effect",
+    "set_brightness",
+    "set_custom_effect",
+    "set_game_mode",
+    "set_key_row",
+    "set_macro_effect",
+    "set_macro_mode",
+    "set_none_effect",
+    "set_reactive_effect",
     "set_spectrum_effect",
     "set_starlight_dual_effect",
     "set_starlight_random_effect",

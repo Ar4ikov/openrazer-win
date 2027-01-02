@@ -255,6 +255,9 @@ Sender = Callable[[RazerReport, bool], Optional[RazerReport]]
 #: Where a helper's ``return <value>`` is left for the step that called it.
 RETURN_VAR = '__return__'
 
+#: The driver's VARSTORE: onboard profile 1, where settings go by default.
+VARSTORE = 0x01
+
 
 class _Stop(Exception):
     """Raised internally when a recipe hits the kernel's ``return count``."""
@@ -275,6 +278,12 @@ def _call(step: dict, env: Environment, send: Sender) -> None:
     The helper is a C function with its own locals: its request, its response
     and its arguments must not leak into the handler that called it, and its
     ``return`` ends only the helper.
+
+    The helpers asked for a value all ask for the active onboard profile, and
+    all answer VARSTORE when the device does not say (``if (err) return
+    VARSTORE;`` in ``razer_get_active_varstore``).  The transpiler drops error
+    handling, so that is done here: without it a keyboard that refuses the
+    question could not have its lights set at all.
     """
     saved = (env.vars, env.reports, env.response)
     env.vars = dict(env.vars)
@@ -284,6 +293,10 @@ def _call(step: dict, env: Environment, send: Sender) -> None:
         _execute(step['steps'], env, send)
     except _Stop:
         pass
+    except RazerReportError:
+        if not step.get('result'):
+            raise
+        env.vars[RETURN_VAR] = VARSTORE
     finally:
         returned = env.vars.get(RETURN_VAR)
         env.vars, env.reports, env.response = saved

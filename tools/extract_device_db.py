@@ -358,6 +358,9 @@ def _pretty_name(cls) -> str:
             return line[len('class for the '):].strip()
         if line.lower().startswith('class for '):
             return line[len('class for '):].strip()
+    # A docstring that is the product name and nothing else (openrazer#3032).
+    if doc.startswith('Razer ') and '\n' not in doc:
+        return doc.rstrip('.')
     return cls.__name__
 
 

@@ -12,9 +12,11 @@ from dataclasses import replace
 
 import pytest
 
+from openrazer_win.core.device import DeviceError
 from openrazer_win.core.manager import DeviceManager
 from openrazer_win.hid.fake import FakeHidBackend, FakeRazerDevice
 from openrazer_win.keys.service import load_key_data
+from openrazer_win.protocol.report import Status
 
 from .conftest import last_report, make_device
 
@@ -466,5 +468,90 @@ def test_other_mice_keep_their_scroll_wheel_commands(persistence):
         # VARSTORE, and no profile question for it: that is the V4 Pro's alone.
         assert not [r for r in fake.sent_reports if (r.command_class, r.command_id) == (0x05, 0x84)]
         assert list(last_report(fake, 0x02, 0x16).arguments[:2]) == [0x01, 0x01]
+    finally:
+        device.close()
+
+
+# -- the tenkeyless Huntsman V3 Pro 8KHz (issues #66, #67 and #71) -------------
+# 02D0 is openrazer/openrazer#3032; 02E6, the Low-profile, repeats it and is
+# unconfirmed; 02CF is the full-size one upstream already carries.
+
+HUNTSMAN_V3_PRO_TKL_8KHZ = (0x02D0, 0x02E6)
+
+
+@pytest.fixture(params=HUNTSMAN_V3_PRO_TKL_8KHZ, ids=['tkl', 'low-profile'])
+def huntsman_v3_pro_tkl(request, persistence):
+    device, fake = make_device(request.param, persistence)
+    fake.state.onboard['active'] = 3         # not profile 1, so VARSTORE would show
+    _ = device.serial
+    fake.state.sent.clear()
+    yield device, fake
+    device.close()
+
+
+@pytest.mark.parametrize('pid', HUNTSMAN_V3_PRO_TKL_8KHZ)
+def test_the_huntsman_v3_pro_tkl_8khz_is_the_full_size_one_under_its_own_id(pid, recipes):
+    assert recipes.transport_params('kbd', pid)['index'] == 3
+    for attribute in ('write:matrix_effect_static', 'write:matrix_effect_wave', 'write:matrix_brightness',
+                      'write:matrix_custom_frame', 'write:game_led_state', 'read:matrix_brightness'):
+        assert recipes.lookup('kbd', attribute, pid) == recipes.lookup('kbd', attribute, 0x02CF), attribute
+
+
+def test_the_huntsman_v3_pro_tkl_8khz_lights_its_active_profile(huntsman_v3_pro_tkl):
+    device, fake = huntsman_v3_pro_tkl
+    device.set_static(1, 2, 3)
+    query, effect = fake.sent_reports
+    assert (query.command_class, query.command_id, query.transaction_id) == (0x05, 0x84, 0x1F)
+    assert (effect.command_class, effect.command_id, effect.transaction_id) == (0x0F, 0x02, 0x1F)
+    assert list(effect.arguments[:9]) == [0x03, 0x05, 0x01, 0x00, 0x00, 0x01, 1, 2, 3]
+    device.set_brightness(100)
+    assert list(last_report(fake, 0x0F, 0x04).arguments[:3]) == [0x03, 0x05, 0xFF]
+
+
+def test_a_huntsman_that_cannot_say_its_profile_is_lit_in_the_first(huntsman_v3_pro_tkl):
+    """``razer_get_active_varstore`` returns VARSTORE when the question fails."""
+    device, fake = huntsman_v3_pro_tkl
+    fake.state.onboard['active'] = None      # answered "not supported"
+    device.set_static(1, 2, 3)
+    assert list(last_report(fake, 0x0F, 0x02).arguments[:3]) == [0x01, 0x05, 0x01]
+    device.set_brightness(50)
+    assert list(last_report(fake, 0x0F, 0x04).arguments[:3]) == [0x01, 0x05, 0x80]
+
+
+def test_a_keyboard_that_does_not_know_the_brightness_read_answers_what_was_set(
+        huntsman_v3_pro_tkl, monkeypatch):
+    device, fake = huntsman_v3_pro_tkl
+    device.set_brightness(40)
+    respond = fake._respond
+
+    def refusing(request):
+        response = respond(request)
+        if (request.command_class, request.command_id) == (0x03, 0x83):
+            response.status = Status.NOT_SUPPORTED
+        return response
+    monkeypatch.setattr(fake, '_respond', refusing)
+    assert device.get_brightness() == 40.0
+
+    def failing(request):
+        response = respond(request)
+        if (request.command_class, request.command_id) == (0x03, 0x83):
+            response.status = Status.FAILURE
+        return response
+    monkeypatch.setattr(fake, '_respond', failing)
+    with pytest.raises(DeviceError):         # a fault is still a fault
+        device.get_brightness()
+
+
+def test_the_huntsman_v3_pro_tkl_asks_its_profile_and_reads_its_own_brightness(persistence):
+    """Upstream 2f5b02d: 02A7 was lit in profile 1 whatever profile was on."""
+    device, fake = make_device(0x02A7, persistence)
+    try:
+        fake.state.onboard['active'] = 2
+        device.set_static(1, 2, 3)
+        assert last_report(fake, 0x0F, 0x02).arguments[0] == 0x02
+        device.set_brightness(100)
+        assert device.get_brightness() == 100.0
+        read = last_report(fake, 0x0F, 0x84)
+        assert list(read.arguments[:2]) == [0x02, 0x05]
     finally:
         device.close()

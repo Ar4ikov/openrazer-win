@@ -1,0 +1,253 @@
+Razer Huntsman V3 Pro Low-profile Tenkeyless 8KHz (1532:02E6)
+
+Not from an upstream pull request, and NOT CONFIRMED on the keyboard: it is
+the Huntsman V3 Pro Tenkeyless 8KHz (openrazer-3032) repeated for this id.
+What speaks for it: the USB descriptors of interfaces 0 to 2 in
+https://github.com/openrazer/openrazer/issues/2922 are the same byte for byte
+as those of 1532:02D0, interface 3 has the same 90-byte feature report (also
+in openrazer-win issue #66), and every other Huntsman V3 Pro in the driver
+takes its lighting there with transaction id 0x1F.  The same step was made
+upstream for 1532:02EA and worked.  The matrix, the key map and the brightness
+read are assumed from the same sibling.
+
+The name sorts after openrazer-3032, which has to be applied first.
+
+Delete this file once upstream handles the keyboard, in whatever form.
+
+diff --git a/daemon/openrazer_daemon/hardware/keyboards.py b/daemon/openrazer_daemon/hardware/keyboards.py
+index 9a60940..cdb8b18 100644
+--- a/daemon/openrazer_daemon/hardware/keyboards.py
++++ b/daemon/openrazer_daemon/hardware/keyboards.py
+@@ -2570,3 +2570,29 @@ class RazerHuntsmanV3ProTenkeyless8KHz(_RazerDeviceBrightnessSuspend):
+         """
+         super()._close()
+         self.key_manager.close()
++
++
++class RazerHuntsmanV3ProLowProfileTenkeyless8KHz(_RazerDeviceBrightnessSuspend):
++    """Razer Huntsman V3 Pro Low-profile Tenkeyless 8KHz."""
++    EVENT_FILE_REGEX = re.compile(r'.*Razer_Huntsman_V3_Pro_Low-profile_Tenkeyless_8KHz(?:_[A-Za-z0-9]+)?(?:-if01)?-event-kbd$')
++    USB_VID = 0x1532
++    USB_PID = 0x02E6
++    DEVICE_IMAGE = "https://assets2.razerzone.com/images/pnx.assets/d01af9710e2077e2b88eb9dc6f68f62f/quick-actuation-adjustment-mode.webp"
++    HAS_MATRIX = True
++    MATRIX_DIMS = [6, 22]
++    METHODS = ['get_device_type_keyboard', 'set_wave_effect', 'set_static_effect', 'set_spectrum_effect',
++               'set_reactive_effect', 'set_none_effect', 'set_breath_random_effect', 'set_breath_single_effect', 'set_breath_dual_effect',
++               'set_starlight_random_effect', 'set_starlight_single_effect', 'set_starlight_dual_effect',
++               'get_macro_mode', 'set_macro_mode', 'get_macro_effect', 'set_macro_effect',
++               'get_game_mode', 'set_game_mode', 'set_custom_effect', 'set_key_row', 'get_keyboard_layout']
++
++    def __init__(self, *args, **kwargs):
++        super().__init__(*args, **kwargs)
++        self.key_manager = _KeyboardKeyManager(self._device_number, self.event_files, self, use_epoll=True, testing=self._testing)
++
++    def _close(self):
++        """
++        Close the key manager
++        """
++        super()._close()
++        self.key_manager.close()
+diff --git a/driver/razerkbd_driver.c b/driver/razerkbd_driver.c
+index 099577a..a15e685 100644
+--- a/driver/razerkbd_driver.c
++++ b/driver/razerkbd_driver.c
+@@ -363,6 +363,7 @@ static void razer_get_report_params(struct usb_device *usb_dev, uint *report_ind
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
+@@ -680,6 +681,7 @@ static int razer_set_device_mode(struct razer_kbd_device *device, unsigned char
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_BLADE_14_2024:
+@@ -724,6 +726,7 @@ static unsigned char razer_get_active_varstore(struct razer_kbd_device *device)
+     switch (device->usb_pid) {
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         request.transaction_id.id = 0x1F;
+@@ -1048,6 +1051,7 @@ static ssize_t razer_attr_write_game_led_state(struct device *dev, struct device
+     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
+@@ -1155,6 +1159,7 @@ static ssize_t razer_attr_read_game_led_state(struct device *dev, struct device_
+     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
+@@ -1818,6 +1823,10 @@ static ssize_t razer_attr_read_device_type(struct device *dev, struct device_att
+         device_type = "Razer Huntsman V3 Pro Tenkeyless 8KHz";
+         break;
+ 
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
++        device_type = "Razer Huntsman V3 Pro Low-profile Tenkeyless 8KHz";
++        break;
++
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+         device_type = "Razer Huntsman V3 Pro 8KHz";
+         break;
+@@ -1954,6 +1963,7 @@ static ssize_t razer_attr_write_macro_led_effect(struct device *dev, struct devi
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         request = razer_chroma_standard_set_led_effect(VARSTORE, MACRO_LED, enabled);
+@@ -2431,6 +2441,7 @@ static ssize_t razer_attr_write_matrix_effect_none(struct device *dev, struct de
+ 
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         request = razer_chroma_extended_matrix_effect_none(razer_get_active_varstore(device), BACKLIGHT_LED);
+@@ -2620,6 +2631,7 @@ static ssize_t razer_attr_write_matrix_effect_wave(struct device *dev, struct de
+ 
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         request = razer_chroma_extended_matrix_effect_wave(razer_get_active_varstore(device), BACKLIGHT_LED, direction);
+@@ -2806,6 +2818,7 @@ static ssize_t razer_attr_write_matrix_effect_spectrum(struct device *dev, struc
+ 
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         request = razer_chroma_extended_matrix_effect_spectrum(razer_get_active_varstore(device), BACKLIGHT_LED);
+@@ -2991,6 +3004,7 @@ static ssize_t razer_attr_write_matrix_effect_reactive(struct device *dev, struc
+ 
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         request = razer_chroma_extended_matrix_effect_reactive(razer_get_active_varstore(device), BACKLIGHT_LED, speed, (struct razer_rgb*)&buf[1]);
+@@ -3274,6 +3288,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct
+ 
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         if (count != 3) {
+@@ -3469,6 +3484,7 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
+ 
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         if (count == 7) {
+@@ -3797,6 +3813,7 @@ static ssize_t razer_attr_write_matrix_effect_breath(struct device *dev, struct
+ 
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         if (count == 3) { // Single colour mode
+@@ -4127,6 +4144,7 @@ static ssize_t razer_attr_write_matrix_effect_custom(struct device *dev, struct
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
+@@ -4370,6 +4388,7 @@ static ssize_t razer_attr_write_matrix_brightness(struct device *dev, struct dev
+ 
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         request = razer_chroma_extended_matrix_brightness(razer_get_active_varstore(device), BACKLIGHT_LED, brightness);
+@@ -4645,6 +4664,7 @@ static ssize_t razer_attr_read_matrix_brightness(struct device *dev, struct devi
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_BLADE_14_2024:
+@@ -4824,6 +4844,7 @@ static ssize_t razer_attr_write_matrix_custom_frame(struct device *dev, struct d
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
+@@ -5267,6 +5288,7 @@ static int razer_event(struct hid_device *hdev, struct hid_field *field, struct
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+         translation = find_translation(chroma_keys_5, usage->code);
+@@ -5679,6 +5701,7 @@ static int razer_kbd_input_mapping(struct hid_device *hdev, struct hid_input *hi
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
+@@ -6251,6 +6274,7 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
+@@ -6832,6 +6856,7 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ:
++        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
+         case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+             device_remove_file(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
+@@ -7020,6 +7045,7 @@ static const struct hid_device_id razer_devices[] = {
+     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI) },
+     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ) },
+     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL_8KHZ) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ) },
+     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ) },
+     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_18_2024) },
+     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_18_2025) },
+diff --git a/driver/razerkbd_driver.h b/driver/razerkbd_driver.h
+index a80e2aa..d78540b 100644
+--- a/driver/razerkbd_driver.h
++++ b/driver/razerkbd_driver.h
+@@ -137,6 +137,7 @@
+ #define USB_DEVICE_ID_RAZER_BLADE_16_2026 0x02E0
+ #define USB_DEVICE_ID_RAZER_BLADE_18_2026 0x02E1
+ #define USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT 0x02E3
++#define USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_LOW_PROFILE_TKL_8KHZ 0x02E6
+ #define USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ 0x02EA
+ #define USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_TK 0x0A24
+ 

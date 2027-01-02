@@ -3,7 +3,7 @@ Razer Basilisk V4 Pro (Wired 1532:00E2, Wireless 1532:00E3)
 From https://github.com/openrazer/openrazer/pull/2975 by Louis Rubet, with
 commits by Janick Martinez Esturo and ashrynsilkstone-ui (head
 a5b8804ffa90cbe2fdbbec4ce7c697dc0a8cbc17), open upstream and tested there on
-the mouse itself by its authors.  Rebased onto master ea55c1b with the Pro
+the mouse itself by its authors.  Rebased onto master d2ef627 with the Pro
 Type Ultra patch applied; it applied without changes.  Only the driver and
 daemon files the generators read are kept; the README, udev, appstream,
 pylib and fake-driver hunks are left out.
@@ -65,7 +65,7 @@ index 7042f8b..6acee7b 100644
      """
      self.logger.debug("DBus call get_scroll_mode")
 diff --git a/daemon/openrazer_daemon/hardware/device_base.py b/daemon/openrazer_daemon/hardware/device_base.py
-index 7fd3e56..b9cef43 100644
+index 6dccc8c..030737b 100644
 --- a/daemon/openrazer_daemon/hardware/device_base.py
 +++ b/daemon/openrazer_daemon/hardware/device_base.py
 @@ -39,6 +39,8 @@ class RazerDevice(DBusService):
@@ -213,7 +213,7 @@ index a593b9b..8431330 100644
  struct razer_report razer_chroma_misc_set_hyperpolling_wireless_dongle_indicator_led_mode(unsigned char mode);
  struct razer_report razer_chroma_misc_get_hyperpolling_wireless_dongle_multi_indicator_led_modes(void);
 diff --git a/driver/razercommon.h b/driver/razercommon.h
-index b469ba1..d29f233 100644
+index 9407e37..547effe 100644
 --- a/driver/razercommon.h
 +++ b/driver/razercommon.h
 @@ -41,6 +41,7 @@ do { \

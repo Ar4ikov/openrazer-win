@@ -3,7 +3,7 @@ Razer BlackWidow V4 Low-profile HyperSpeed (wireless 1532:02C9, wired 1532:02CC)
 From https://github.com/openrazer/openrazer/pull/2700 by heisenman, head
 863fad42164a15b768d3ee32cd3a7aee0a97f4d3. Both connections tested on Linux
 upstream, including the 7 x 22 matrix correction from JMarsz-EA. Rebased
-onto ea55c1b, keeping the keyboard classes and device cases only. A few
+onto d2ef627, keeping the keyboard classes and device cases only. A few
 case labels move within the same switch group to leave #2888 applicable.
 The Linux probe, daemon timeout handling and volume fixes are not used
 by the Windows generators.
@@ -16,13 +16,13 @@ receiver. Wired USB tested on the emulator only.
 Drop when upstream master includes the device.
 
 diff --git a/daemon/openrazer_daemon/hardware/keyboards.py b/daemon/openrazer_daemon/hardware/keyboards.py
-index ed5a1c8..09aaafb 100644
+index 8713da4..d8501e1 100644
 --- a/daemon/openrazer_daemon/hardware/keyboards.py
 +++ b/daemon/openrazer_daemon/hardware/keyboards.py
 @@ -401,6 +401,36 @@ class RazerBlackWidowV3ProWireless(RazerBlackWidowV3ProWired):
      DEVICE_IMAGE = "https://dl.razerzone.com/src/3809-1-EN-v1.png"
-
-
+ 
+ 
 +class RazerBlackWidowV4LowProfileHyperSpeedWired(_RippleKeyboard):
 +    """
 +    Class for the Razer BlackWidow V4 Low Profile HyperSpeed (Wired)
@@ -57,10 +57,10 @@ index ed5a1c8..09aaafb 100644
      """
      Class for the Razer BlackWidow V4 Tenkeyless HyperSpeed (Wired)
 diff --git a/driver/razerkbd_driver.c b/driver/razerkbd_driver.c
-index 0064256..0828e71 100644
+index 04ecc03..15877b4 100644
 --- a/driver/razerkbd_driver.c
 +++ b/driver/razerkbd_driver.c
-@@ -351,6 +351,7 @@ static void razer_get_report_params(struct usb_device *usb_dev, uint *report_ind
+@@ -365,6 +365,7 @@ static void razer_get_report_params(struct usb_device *usb_dev, uint *report_ind
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
@@ -68,7 +68,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
          *report_index = 0x03;
          *response_index = 0x03;
-@@ -380,6 +381,7 @@ static void razer_get_report_params(struct usb_device *usb_dev, uint *report_ind
+@@ -395,6 +396,7 @@ static void razer_get_report_params(struct usb_device *usb_dev, uint *report_ind
          break;
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
@@ -76,7 +76,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
          *report_index = 0x02;
          *response_index = 0x02;
-@@ -556,6 +558,7 @@ static int razer_set_device_mode(struct razer_kbd_device *device, unsigned char
+@@ -572,6 +574,7 @@ static int razer_set_device_mode(struct razer_kbd_device *device, unsigned char
      case USB_DEVICE_ID_RAZER_ORNATA_V3_X:
      case USB_DEVICE_ID_RAZER_ORNATA_V3_X_ALT:
      case USB_DEVICE_ID_RAZER_ORNATA_V3_TENKEYLESS:
@@ -84,7 +84,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
-@@ -566,6 +569,7 @@ static int razer_set_device_mode(struct razer_kbd_device *device, unsigned char
+@@ -582,6 +585,7 @@ static int razer_set_device_mode(struct razer_kbd_device *device, unsigned char
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -92,7 +92,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -733,6 +737,7 @@ static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_at
+@@ -750,6 +754,7 @@ static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_at
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
@@ -100,7 +100,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -743,6 +748,7 @@ static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_at
+@@ -760,6 +765,7 @@ static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_at
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -108,7 +108,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -784,6 +790,7 @@ static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_a
+@@ -801,6 +807,7 @@ static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_a
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
@@ -116,7 +116,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -794,6 +801,7 @@ static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_a
+@@ -811,6 +818,7 @@ static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_a
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -124,7 +124,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -1014,6 +1022,8 @@ static ssize_t razer_attr_write_game_led_state(struct device *dev, struct device
+@@ -1032,6 +1040,8 @@ static ssize_t razer_attr_write_game_led_state(struct device *dev, struct device
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
@@ -133,7 +133,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
-@@ -1117,6 +1127,8 @@ static ssize_t razer_attr_read_game_led_state(struct device *dev, struct device_
+@@ -1136,6 +1146,8 @@ static ssize_t razer_attr_read_game_led_state(struct device *dev, struct device_
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
@@ -142,10 +142,10 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
-@@ -1714,6 +1726,14 @@ static ssize_t razer_attr_read_device_type(struct device *dev, struct device_att
+@@ -1737,6 +1749,14 @@ static ssize_t razer_attr_read_device_type(struct device *dev, struct device_att
          device_type = "Razer BlackWidow V4 Tenkeyless HyperSpeed (Wireless)";
          break;
-
+ 
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
 +        device_type = "Razer BlackWidow V4 Low Profile HyperSpeed (Wired)";
 +        break;
@@ -157,15 +157,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
          device_type = "Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wired)";
          break;
-@@ -2351,6 +2371,7 @@ static ssize_t razer_attr_write_matrix_effect_none(struct device *dev, struct de
+@@ -2374,6 +2394,7 @@ static ssize_t razer_attr_write_matrix_effect_none(struct device *dev, struct de
+     case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -2368,6 +2389,7 @@ static ssize_t razer_attr_write_matrix_effect_none(struct device *dev, struct de
+@@ -2392,6 +2413,7 @@ static ssize_t razer_attr_write_matrix_effect_none(struct device *dev, struct de
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -173,15 +173,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -2535,6 +2557,7 @@ static ssize_t razer_attr_write_matrix_effect_wave(struct device *dev, struct de
+@@ -2559,6 +2581,7 @@ static ssize_t razer_attr_write_matrix_effect_wave(struct device *dev, struct de
+     case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -2552,6 +2575,7 @@ static ssize_t razer_attr_write_matrix_effect_wave(struct device *dev, struct de
+@@ -2577,6 +2600,7 @@ static ssize_t razer_attr_write_matrix_effect_wave(struct device *dev, struct de
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -189,15 +189,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -2717,6 +2741,7 @@ static ssize_t razer_attr_write_matrix_effect_spectrum(struct device *dev, struc
+@@ -2742,6 +2766,7 @@ static ssize_t razer_attr_write_matrix_effect_spectrum(struct device *dev, struc
+     case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -2734,6 +2759,7 @@ static ssize_t razer_attr_write_matrix_effect_spectrum(struct device *dev, struc
+@@ -2760,6 +2785,7 @@ static ssize_t razer_attr_write_matrix_effect_spectrum(struct device *dev, struc
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -205,15 +205,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -2898,6 +2924,7 @@ static ssize_t razer_attr_write_matrix_effect_reactive(struct device *dev, struc
+@@ -2924,6 +2950,7 @@ static ssize_t razer_attr_write_matrix_effect_reactive(struct device *dev, struc
+     case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -2917,6 +2944,7 @@ static ssize_t razer_attr_write_matrix_effect_reactive(struct device *dev, struc
+@@ -2944,6 +2971,7 @@ static ssize_t razer_attr_write_matrix_effect_reactive(struct device *dev, struc
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
@@ -221,15 +221,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
          request = razer_chroma_extended_matrix_effect_reactive(VARSTORE, BACKLIGHT_LED, speed, (struct razer_rgb*)&buf[1]);
          request.transaction_id.id = 0x9F;
-@@ -3170,6 +3198,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct
+@@ -3197,6 +3225,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct
+     case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -3201,6 +3230,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct
+@@ -3229,6 +3258,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -237,15 +237,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -3329,6 +3359,7 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
+@@ -3357,6 +3387,7 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
+     case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -3370,6 +3401,7 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
+@@ -3399,6 +3430,7 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -253,15 +253,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -3653,6 +3685,7 @@ static ssize_t razer_attr_write_matrix_effect_breath(struct device *dev, struct
+@@ -3682,6 +3714,7 @@ static ssize_t razer_attr_write_matrix_effect_breath(struct device *dev, struct
+     case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -3694,6 +3727,7 @@ static ssize_t razer_attr_write_matrix_effect_breath(struct device *dev, struct
+@@ -3724,6 +3757,7 @@ static ssize_t razer_attr_write_matrix_effect_breath(struct device *dev, struct
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -269,7 +269,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -3977,6 +4011,7 @@ static ssize_t razer_attr_write_matrix_effect_custom(struct device *dev, struct
+@@ -4008,6 +4042,7 @@ static ssize_t razer_attr_write_matrix_effect_custom(struct device *dev, struct
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
@@ -277,7 +277,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
          request = razer_chroma_extended_matrix_effect_custom_frame();
          request.transaction_id.id = 0x1F;
-@@ -3995,6 +4030,7 @@ static ssize_t razer_attr_write_matrix_effect_custom(struct device *dev, struct
+@@ -4026,6 +4061,7 @@ static ssize_t razer_attr_write_matrix_effect_custom(struct device *dev, struct
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -285,15 +285,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -4204,6 +4240,7 @@ static ssize_t razer_attr_write_matrix_brightness(struct device *dev, struct dev
+@@ -4235,6 +4271,7 @@ static ssize_t razer_attr_write_matrix_brightness(struct device *dev, struct dev
+     case USB_DEVICE_ID_RAZER_JORO:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -4221,6 +4258,7 @@ static ssize_t razer_attr_write_matrix_brightness(struct device *dev, struct dev
+@@ -4253,6 +4290,7 @@ static ssize_t razer_attr_write_matrix_brightness(struct device *dev, struct dev
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -301,15 +301,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -4383,6 +4421,7 @@ static ssize_t razer_attr_read_matrix_brightness(struct device *dev, struct devi
-     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
+@@ -4416,6 +4454,7 @@ static ssize_t razer_attr_read_matrix_brightness(struct device *dev, struct devi
+     case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
      case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -4394,6 +4433,7 @@ static ssize_t razer_attr_read_matrix_brightness(struct device *dev, struct devi
+@@ -4432,6 +4471,7 @@ static ssize_t razer_attr_read_matrix_brightness(struct device *dev, struct devi
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
@@ -317,7 +317,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
-@@ -4653,6 +4693,7 @@ static ssize_t razer_attr_write_matrix_custom_frame(struct device *dev, struct d
+@@ -4692,6 +4732,7 @@ static ssize_t razer_attr_write_matrix_custom_frame(struct device *dev, struct d
          case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
          case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
@@ -325,7 +325,7 @@ index 0064256..0828e71 100644
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
              request = razer_chroma_extended_matrix_set_custom_frame(row_id, start_col, stop_col, (unsigned char*)&buf[offset]);
              request.transaction_id.id = 0x1F;
-@@ -4673,6 +4714,7 @@ static ssize_t razer_attr_write_matrix_custom_frame(struct device *dev, struct d
+@@ -4712,6 +4753,7 @@ static ssize_t razer_attr_write_matrix_custom_frame(struct device *dev, struct d
          case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
          case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
@@ -333,7 +333,7 @@ index 0064256..0828e71 100644
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
              request = razer_chroma_extended_matrix_set_custom_frame(row_id, start_col, stop_col, (unsigned char*)&buf[offset]);
              request.transaction_id.id = 0x9F;
-@@ -4782,6 +4824,7 @@ static ssize_t razer_attr_read_poll_rate(struct device *dev, struct device_attri
+@@ -4821,6 +4863,7 @@ static ssize_t razer_attr_read_poll_rate(struct device *dev, struct device_attri
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V2:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
@@ -341,15 +341,15 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -4790,6 +4833,7 @@ static ssize_t razer_attr_read_poll_rate(struct device *dev, struct device_attri
+@@ -4829,6 +4872,7 @@ static ssize_t razer_attr_read_poll_rate(struct device *dev, struct device_attri
          break;
-
+ 
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
          request = razer_chroma_misc_get_polling_rate2();
          request.transaction_id.id = 0x9f;
-@@ -4853,6 +4897,7 @@ static ssize_t razer_attr_write_poll_rate(struct device *dev, struct device_attr
+@@ -4892,6 +4936,7 @@ static ssize_t razer_attr_write_poll_rate(struct device *dev, struct device_attr
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V2:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
@@ -357,24 +357,24 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
-@@ -4861,6 +4906,7 @@ static ssize_t razer_attr_write_poll_rate(struct device *dev, struct device_attr
+@@ -4900,6 +4945,7 @@ static ssize_t razer_attr_write_poll_rate(struct device *dev, struct device_attr
          break;
-
+ 
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
          request = razer_chroma_misc_set_polling_rate2(polling_rate, 0x00);
          request.transaction_id.id = 0x9f;
-@@ -5111,6 +5157,8 @@ static int razer_event(struct hid_device *hdev, struct hid_field *field, struct
-
+@@ -5153,6 +5199,8 @@ static int razer_event(struct hid_device *hdev, struct hid_field *field, struct
+ 
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRELESS:
          translation = find_translation(chroma_keys_9, usage->code);
          break;
-
-@@ -5452,6 +5500,8 @@ static int razer_raw_event(struct hid_device *hdev, struct hid_report *report, u
+ 
+@@ -5494,6 +5542,8 @@ static int razer_raw_event(struct hid_device *hdev, struct hid_report *report, u
      case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
@@ -383,7 +383,7 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
          return razer_raw_event_bitfield(hdev, usb_dev_data, intf, report, data, size);
-@@ -5494,6 +5544,8 @@ static int razer_kbd_input_mapping(struct hid_device *hdev, struct hid_input *hi
+@@ -5536,6 +5586,8 @@ static int razer_kbd_input_mapping(struct hid_device *hdev, struct hid_input *hi
      case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
@@ -392,8 +392,8 @@ index 0064256..0828e71 100644
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
      case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
          if (hdev->type == HID_TYPE_USBMOUSE && usage->hid == HID_GD_WHEEL) {
-@@ -5813,6 +5865,8 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
-
+@@ -5868,6 +5920,8 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
+ 
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
@@ -401,8 +401,8 @@ index 0064256..0828e71 100644
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
              CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
-@@ -6369,6 +6423,8 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
-
+@@ -6437,6 +6491,8 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
+ 
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED:
@@ -410,7 +410,7 @@ index 0064256..0828e71 100644
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
          case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
              device_remove_file(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
-@@ -6763,6 +6819,8 @@ static const struct hid_device_id razer_devices[] = {
+@@ -6832,6 +6888,8 @@ static const struct hid_device_id razer_devices[] = {
      { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT) },
      { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED) },
      { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS) },
@@ -420,7 +420,7 @@ index 0064256..0828e71 100644
      { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS) },
      { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED) },
 diff --git a/driver/razerkbd_driver.h b/driver/razerkbd_driver.h
-index 1a9f553..adde21c 100644
+index 551b40c..995ac7d 100644
 --- a/driver/razerkbd_driver.h
 +++ b/driver/razerkbd_driver.h
 @@ -123,6 +123,8 @@
