@@ -8,6 +8,7 @@ import pytest
 
 from openrazer_win.core.persistence import Persistence
 from openrazer_win.devices.database import DRIVER_FOR_TYPE
+from openrazer_win.protocol import kraken_v3
 
 from .conftest import make_device
 
@@ -76,6 +77,8 @@ def test_every_device_has_recipes_for_what_it_advertises(database, recipes, tmp_
     for entry in database:
         if entry.is_bluetooth:
             continue        # no recipes at all; see tests/test_ble.py
+        if entry.pid in kraken_v3.PRODUCT_IDS:
+            continue        # lights without recipes; see tests/test_kraken_v3.py
         device, _fake = make_device(entry.pid, persistence)
         try:
             capabilities = device.capabilities()

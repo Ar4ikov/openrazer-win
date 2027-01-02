@@ -11772,6 +11772,37 @@
    "transport": "hid"
   },
   {
+   "class_name": "RazerKrakenV3",
+   "name": "Razer Kraken V3",
+   "vid": 5426,
+   "pid": 1353,
+   "type": "headset",
+   "has_matrix": false,
+   "matrix_dims": null,
+   "dedicated_macro_keys": false,
+   "driver_mode": false,
+   "wave_dirs": [
+    1,
+    2
+   ],
+   "poll_rates": null,
+   "dpi_max": null,
+   "image": null,
+   "methods": [
+    "get_device_type_headset",
+    "set_static_effect",
+    "set_spectrum_effect",
+    "set_none_effect",
+    "set_breath_random_effect",
+    "set_breath_single_effect",
+    "set_breath_dual_effect",
+    "set_custom_kraken",
+    "set_brightness",
+    "get_brightness"
+   ],
+   "transport": "hid"
+  },
+  {
    "class_name": "RazerBarracudaXWireless0550",
    "name": "Razer Barracuda X (Wireless, 0550)",
    "vid": 5426,

@@ -12,7 +12,7 @@ import itertools
 import queue
 from typing import Optional
 
-from ..protocol import barracuda, blackshark, blackshark_v3, blackshark_v3x
+from ..protocol import barracuda, blackshark, blackshark_v3, blackshark_v3x, kraken_v3
 from ..protocol.report import REPORT_SIZE, RazerReport, Status, calculate_crc
 from .base import HidDeviceInfo, HidError
 
@@ -785,6 +785,79 @@ class FakeBarracuda:
         return True
 
 
+class FakeKrakenV3:
+    """A Kraken V3's lighting, as far as openrazer/openrazer#2999 describes it (issue #77).
+
+    It keeps what it shows until its power goes, and tells nobody.  Which of
+    the two pipes the real one takes reports on is not known, so either can be
+    made to refuse.
+    """
+
+    #: The longest report of the collection, id included: what Windows passes
+    #: both ways whichever report it is.
+    REPORT_SIZE = 62
+
+    def __init__(self, serial: str):
+        self.serial = serial
+        self.firmware = (0x20, 0x10)
+        self.refuse_control = False
+        self.refuse_interrupt = False
+        #: Off means it takes the firmware request and never answers it.
+        self.answers_reads = True
+        #: Lighting reports in order, without the padding, and the pipe of each.
+        self.reports: list = []
+        self.pipes: list = []
+        self.power_cycle()
+
+    def power_cycle(self) -> None:
+        """It keeps nothing of its lighting; what it starts with is a guess."""
+        self.effect = 3
+        self.colours: list = []
+        self.brightness = 255
+
+    def answer(self, data: bytes) -> Optional[bytes]:
+        """A SET_REPORT on the control pipe."""
+        if self.refuse_control:
+            raise HidError('HidD_SetOutputReport failed: WinError 31')
+        return self._take('control', data)
+
+    def write(self, data: bytes) -> list:
+        """What ``WriteFile`` sends."""
+        if self.refuse_interrupt:
+            raise HidError('WriteFile failed: WinError 1')
+        reply = self._take('interrupt', data)
+        return [] if reply is None else [reply]
+
+    def _take(self, pipe: str, data: bytes) -> Optional[bytes]:
+        if len(data) != self.REPORT_SIZE:
+            raise HidError('the report must be {0} bytes, got {1}'.format(
+                self.REPORT_SIZE, len(data)))
+        if data[0] == kraken_v3.READ_REPORT_ID:
+            return self._read(data)
+        if data[0] != kraken_v3.REPORT_ID:
+            raise HidError('unexpected report id 0x{0:02x}'.format(data[0]))
+        if any(data[kraken_v3.REPORT_SIZE:]):
+            raise HidError('bytes past the end of the lighting report')
+        self.reports.append(bytes(data[:kraken_v3.REPORT_SIZE]))
+        self.pipes.append(pipe)
+        command = data[1]
+        if command == 1:
+            self.effect = data[4]
+            self.colours = [tuple(data[6 + i * 3:9 + i * 3]) for i in range(data[5])]
+        elif command == 2:
+            self.brightness = data[4]
+        elif command == 3 and self.effect == 8:
+            self.colours = [tuple(data[3:6])]
+        return None
+
+    def _read(self, data: bytes) -> Optional[bytes]:
+        if not self.answers_reads:
+            return None
+        memory = {0x0030: bytes(self.firmware), 0x7F00: self.serial.encode('ascii')}
+        body = memory.get((data[3] << 8) | data[4], b'')[:data[2]]
+        return (b'\x05' + body).ljust(self.REPORT_SIZE, b'\x00')
+
+
 class FakeDeviceState:
     """Mutable state a fake device remembers between reports."""
 
@@ -1003,6 +1076,7 @@ class FakeRazerDevice:
             input_length=self.KEY_REPORT_SIZE,
             product=name,
         ) if keys else None
+        #: The Kraken V3's is its volume keys', as issue #77's doctor output has it.
         #: A BlackShark's one vendor collection.  The V2 HyperSpeed's has no
         #: feature reports; the V3 X's is where its feature report is.  The
         #: Barracuda X's is on interface 3 like the V2's; its usage page is a
@@ -1011,6 +1085,7 @@ class FakeRazerDevice:
         tunnel = product_id in barracuda.PRODUCT_IDS
         v2pro = product_id == 0x0555
         v3 = product_id in blackshark_v3.PRODUCT_IDS
+        kraken_v3s = product_id in kraken_v3.PRODUCT_IDS
         self.headset_info = HidDeviceInfo(
             path=self.info.path + '&headset',
             vendor_id=vendor_id,
@@ -1019,11 +1094,12 @@ class FakeRazerDevice:
                        else blackshark.INTERFACE),
             # As its owner's `doctor` has it (issue #78); col01 is the button's.
             collection=2 if product_id == barracuda.PID_WIRELESS_CHECKED else None,
-            usage_page=0xFF82 if v3x else 0xFF00 if (tunnel or v2pro) else blackshark.USAGE_PAGE,
+            usage_page=(0xFF82 if v3x else 0xFF00 if (tunnel or v2pro)
+                        else kraken_v3.USAGE_PAGE if kraken_v3s else blackshark.USAGE_PAGE),
             usage=0x0001,
             feature_length=blackshark_v3x.REPORT_SIZE if v3x else 0,
-            input_length=blackshark.REPORT_SIZE,
-            output_length=blackshark.REPORT_SIZE,
+            input_length=FakeKrakenV3.REPORT_SIZE if kraken_v3s else blackshark.REPORT_SIZE,
+            output_length=FakeKrakenV3.REPORT_SIZE if kraken_v3s else blackshark.REPORT_SIZE,
             product=name,
         ) if headset else None
         self.headset = None
@@ -1050,6 +1126,8 @@ class FakeRazerDevice:
                                          barracuda.FRAMINGS[product_id])
         elif headset and v2pro:
             self.headset = FakeBlackSharkV2Pro()
+        elif headset and kraken_v3s:
+            self.headset = FakeKrakenV3(self.state.serial)
         elif headset:
             self.headset = FakeHeadset(self.state.serial,
                                        product_id == blackshark.PID_WIRED)

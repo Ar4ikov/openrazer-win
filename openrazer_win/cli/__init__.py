@@ -14,12 +14,13 @@ from ..client.rpc import RpcClient, is_daemon_running
 from ..core.device import DeviceError
 from ..core.transport import (
     is_barracuda_interface, is_blackshark_interface, is_blackshark_v3x_interface,
+    is_kraken_v3_interface,
 )
 from ..daemon.protocol import METHOD_NOT_FOUND, RpcError, endpoint_path
 from ..devices.database import get_database
 from ..devices.recipes import NotSupported
 from ..hid.base import HidError
-from ..protocol import barracuda, blackshark_v3x
+from ..protocol import barracuda, blackshark_v3x, kraken_v3
 
 COLOURS = {
     'red': (255, 0, 0), 'green': (0, 255, 0), 'blue': (0, 0, 255),
@@ -1523,6 +1524,8 @@ def cmd_doctor(args) -> int:
             return is_blackshark_v3x_interface(info)
         if info.product_id in barracuda.PRODUCT_IDS:
             return is_barracuda_interface(info)
+        if info.product_id in kraken_v3.PRODUCT_IDS:
+            return is_kraken_v3_interface(info)
         return info.feature_length == FEATURE_BUFFER_SIZE or is_blackshark_interface(info)
 
     from ..core.manager import WINDOWS_UNREACHABLE

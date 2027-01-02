@@ -22,6 +22,7 @@ from openrazer_win.core.blackshark import BlackSharkDevice  # noqa: E402
 from openrazer_win.core import blackshark_v3 as core_v3  # noqa: E402
 from openrazer_win.core.blackshark_v3x import BlackSharkV3XDevice  # noqa: E402
 from openrazer_win.core.device import RazerDevice  # noqa: E402
+from openrazer_win.core.kraken_v3 import KrakenV3Device  # noqa: E402
 from openrazer_win.core.persistence import Persistence  # noqa: E402
 from openrazer_win.core.transport import (  # noqa: E402
     FeatureChannel, ReportChannel, Transport, TunnelChannel,
@@ -31,7 +32,7 @@ from openrazer_win.hid.fake import FakeHidBackend, FakeRazerDevice  # noqa: E402
 from openrazer_win.ble import Advertiser, BleUnavailable  # noqa: E402
 from openrazer_win.core.ble_device import BleDevice  # noqa: E402
 from openrazer_win.protocol import (  # noqa: E402
-    barracuda, blackshark, blackshark_v3, blackshark_v3x, razer_ble,
+    barracuda, blackshark, blackshark_v3, blackshark_v3x, kraken_v3, razer_ble,
 )
 
 @pytest.fixture(autouse=True, scope='session')
@@ -184,6 +185,10 @@ def make_device(pid, persistence, *, argb=False):
         fake = FakeRazerDevice(pid, meta.name, headset=True)
         channel = TunnelChannel(FakeHidBackend([fake]), fake.headset_info, timeout=0.05)
         return build_barracuda(meta, channel, persistence), fake
+    if pid in kraken_v3.PRODUCT_IDS:
+        fake = FakeRazerDevice(pid, meta.name, headset=True)
+        channel = ReportChannel(FakeHidBackend([fake]), fake.headset_info)
+        return KrakenV3Device(meta, channel, persistence, recipes), fake
     params = recipes.transport_params(meta.driver, meta.pid)
     fake = FakeRazerDevice(pid, meta.name, interface=params.get('index') or 0,
                            argb=argb)
@@ -259,9 +264,11 @@ def fake_radio(monkeypatch, no_bluetooth_radio):
 @pytest.fixture(autouse=True)
 def no_waiting_for_the_emulated_headset(monkeypatch):
     """The emulated BlackShark V3 X has its replies ready at once and nothing to
-    settle; the emulated V3 was not just plugged in, and keeps what it is sent."""
+    settle, and neither has the Kraken V3; the emulated BlackShark V3 was not just
+    plugged in, and keeps what it is sent."""
     monkeypatch.setattr(core_v3, 'ARRIVAL_SECONDS', 0)
     monkeypatch.setattr(core_v3, 'LINK_UP_SECONDS', 0)
     monkeypatch.setattr(core_v3, 'READ_BACK_SECONDS', 0)
+    monkeypatch.setattr(kraken_v3, 'SETTLE_SECONDS', 0)
     monkeypatch.setattr(blackshark_v3x, 'WAIT_SECONDS', 0)
     monkeypatch.setattr(blackshark_v3x, 'SETTLE_SECONDS', 0)

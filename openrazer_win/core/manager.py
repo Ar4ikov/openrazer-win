@@ -13,7 +13,8 @@ from ..hid import get_backend
 from ..hid.base import HidError
 from .. import usbfilter
 from ..protocol import (
-    barracuda, blackshark, blackshark_v2pro, blackshark_v3, blackshark_v3x, mouse_dock, razer_ble,
+    barracuda, blackshark, blackshark_v2pro, blackshark_v3, blackshark_v3x, kraken_v3,
+    mouse_dock, razer_ble,
 )
 from ..protocol.report import RazerReportError, Status, VENDOR_ID
 from .barracuda import BarracudaDevice
@@ -25,9 +26,11 @@ from .blackshark_v3x import BlackSharkV3XDevice
 from .deathadder35g import DeathAdder35GDevice
 from .device import RazerDevice
 from .kraken import KrakenDevice
+from .kraken_v3 import KrakenV3Device
 from .persistence import Persistence
 from .transport import (
     DockedMouseTransport, FeatureChannel, ReportChannel, Transport, TunnelChannel,
+    is_kraken_v3_interface,
     select_barracuda_interface, select_blackshark_interface, select_blackshark_v3x_interface,
     select_control_interface, select_kraken_interface,
 )
@@ -377,6 +380,10 @@ class DeviceManager:
         return DeathAdder35GDevice(meta, library, self.persistence)
 
     def _build(self, meta: DeviceInfo, infos: list) -> Optional[RazerDevice]:
+        # Before the other Krakens: should upstream take openrazer/openrazer#2999,
+        # the next sync lists this one among them.
+        if meta.pid in kraken_v3.PRODUCT_IDS:
+            return self._build_kraken_v3(meta, infos)
         if meta.pid in self.recipes.kraken_pids:
             return self._build_kraken(meta, infos)
         if meta.pid in blackshark.PRODUCT_IDS:
@@ -412,6 +419,19 @@ class DeviceManager:
             return None
         transport = Transport(self.backend, control, kraken_info=control)
         return KrakenDevice(meta, transport, self.persistence, self.recipes)
+
+    def _build_kraken_v3(self, meta: DeviceInfo, infos: list) -> Optional[KrakenV3Device]:
+        """A Kraken with a report of its own, next to its volume keys'.
+
+        Interface 3 has no OUT endpoint, so it starts on the control pipe.
+        """
+        control = next((info for info in infos if is_kraken_v3_interface(info)), None)
+        if control is None:
+            logger.warning('%s is attached but exposes no collection for its lighting: %s',
+                           meta.name, '; '.join(info.describe() for info in infos))
+            return None
+        return KrakenV3Device(meta, ReportChannel(self.backend, control), self.persistence,
+                              self.recipes)
 
     def _build_blackshark(self, meta: DeviceInfo, infos: list) -> Optional[BlackSharkDevice]:
         """A MediaTek headset, with a report size and a route of its own."""

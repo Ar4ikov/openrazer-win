@@ -68,6 +68,7 @@ REPORTS: dict = {
     # -- a fix shipped, the owner has not said ---------------------------------
     0x0555: {'status': 'pending', 'refs': (32,)},  # BlackShark V2 Pro (2023)
     0x0550: {'status': 'pending', 'refs': (78,)},  # Barracuda X (2022), the other receiver
+    0x0549: {'status': 'pending', 'refs': (77,)},  # Kraken V3
     0x0277: {'status': 'pending', 'refs': (11,)},  # Pro Type Ultra, cable
     0x027B: {'status': 'pending', 'refs': (11,)},  # Pro Type Ultra, receiver
     0x0203: {'status': 'pending', 'refs': (1,),  # BlackWidow Chroma

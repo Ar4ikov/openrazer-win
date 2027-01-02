@@ -434,6 +434,41 @@ LOCAL_DEVICES = [
         'methods': BARRACUDA_METHODS,
         'transport': 'hid',
     },
+    {
+        # openrazer/openrazer#2999 puts it in the Kraken driver, but with reports
+        # of its own rather than the RAM writes that driver is about, and the
+        # transpiler makes no recipes of that driver.  It is in
+        # openrazer_win/protocol/kraken_v3.py; the class name and the methods
+        # are that pull request's.  No picture, as for the Barracuda X: the pull
+        # request has only a 1200x630 banner for links, and none of Razer's own
+        # could be checked from here.
+        'class_name': 'RazerKrakenV3',
+        'name': 'Razer Kraken V3',
+        'vid': 0x1532,
+        'pid': 0x0549,
+        'type': 'headset',
+        'has_matrix': False,
+        'matrix_dims': None,
+        'dedicated_macro_keys': False,
+        'driver_mode': False,
+        'wave_dirs': [1, 2],
+        'poll_rates': None,
+        'dpi_max': None,
+        'image': None,
+        'methods': [
+            'get_device_type_headset',
+            'set_static_effect',
+            'set_spectrum_effect',
+            'set_none_effect',
+            'set_breath_random_effect',
+            'set_breath_single_effect',
+            'set_breath_dual_effect',
+            'set_custom_kraken',
+            'set_brightness',
+            'get_brightness',
+        ],
+        'transport': 'hid',
+    },
 ]
 
 

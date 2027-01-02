@@ -27,13 +27,16 @@ from openrazer_win.core import blackshark_v3 as core_v3  # noqa: E402
 from openrazer_win.core.blackshark_v3x import BlackSharkV3XDevice  # noqa: E402
 from openrazer_win.core.device import RazerDevice  # noqa: E402
 from openrazer_win.core.kraken import KrakenDevice  # noqa: E402
+from openrazer_win.core.kraken_v3 import KrakenV3Device  # noqa: E402
 from openrazer_win.core.persistence import Persistence  # noqa: E402
 from openrazer_win.core.transport import (  # noqa: E402
     FeatureChannel, ReportChannel, Transport, TunnelChannel,
 )
 from openrazer_win.devices import get_database, get_recipes  # noqa: E402
 from openrazer_win.hid.fake import FakeHidBackend, FakeRazerDevice  # noqa: E402
-from openrazer_win.protocol import barracuda, blackshark, blackshark_v3, blackshark_v3x  # noqa: E402
+from openrazer_win.protocol import (  # noqa: E402
+    barracuda, blackshark, blackshark_v3, blackshark_v3x, kraken_v3,
+)
 
 GREEN = (0, 255, 0)
 BLUE = (0, 0, 255)
@@ -68,6 +71,14 @@ def build_device(meta, persistence, recipes) -> Optional[RazerDevice]:
         return None
 
     backend = FakeHidBackend()
+    if meta.pid in kraken_v3.PRODUCT_IDS:
+        # The emulator has nothing to settle.
+        kraken_v3.SETTLE_SECONDS = 0
+        fake = FakeRazerDevice(meta.pid, meta.name, headset=True)
+        backend.add(fake)
+        return KrakenV3Device(meta, ReportChannel(backend, fake.headset_info), persistence,
+                              recipes)
+
     if meta.pid in recipes.kraken_pids:
         # Krakens take output reports on their own collection instead.
         fake = FakeRazerDevice(meta.pid, meta.name, interface=3, kraken=True)

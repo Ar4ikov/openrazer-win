@@ -15,7 +15,7 @@ import time
 from typing import Optional
 
 from ..hid.base import HidDeviceInfo, HidError
-from ..protocol import barracuda, blackshark, blackshark_v3x
+from ..protocol import barracuda, blackshark, blackshark_v3x, kraken_v3
 from ..protocol.report import REPORT_SIZE, RazerReport, RazerReportError, Status
 
 logger = logging.getLogger(__name__)
@@ -89,6 +89,17 @@ def select_kraken_interface(candidates: list):
     exact = [info for info in usable if info.interface == KRAKEN_INTERFACE]
     pool = exact or usable
     return sorted(pool, key=lambda i: (i.interface or 0, i.collection or 0))[0]
+
+
+def is_kraken_v3_interface(info: HidDeviceInfo) -> bool:
+    """The collection that takes the Kraken V3's lighting report.
+
+    Its volume keys' (Consumer Control): Windows puts every report the
+    interface declares outside its telephone collection there.
+    """
+    return (info.interface == kraken_v3.INTERFACE
+            and info.usage_page == kraken_v3.USAGE_PAGE
+            and info.output_length >= kraken_v3.REPORT_SIZE)
 
 
 def is_blackshark_interface(info: HidDeviceInfo) -> bool:
@@ -480,6 +491,10 @@ class ReportChannel:
                 except Exception:  # pragma: no cover - best effort
                     logger.debug('error closing %s', attribute, exc_info=True)
                 setattr(self, attribute, None)
+
+    def reset(self) -> None:
+        """Open the collection afresh on the next request (after sleep)."""
+        self.close()
 
     def close(self) -> None:
         with self._lock:
