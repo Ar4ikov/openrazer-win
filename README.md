@@ -10,7 +10,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/downloads/)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-green)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/openrazer-win)](https://pypi.org/project/openrazer-win/)
-[![Devices: 297](https://img.shields.io/badge/devices-297-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
+[![Devices: 309](https://img.shields.io/badge/devices-309-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
 
 [Documentation](https://ar4ikov.github.io/openrazer-win/) ·
 [Supported devices](https://ar4ikov.github.io/openrazer-win/#devices) ·
@@ -29,10 +29,12 @@ on Windows.
 
 This is a full port. The protocol layer moves into user space on top of the Windows HID class driver,
 D-Bus is replaced by a loopback JSON-RPC daemon, and **every device quirk is transpiled directly from
-the upstream C sources** — so all 282 USB devices OpenRazer knows about behave the same way here as they
-do on Linux, plus the Pro Type Ultra and the Basilisk V4 Pro from upstream pull requests still in
-review, a Bluetooth headset upstream cannot reach at all, the BlackShark V2 HyperSpeed, the BlackShark
-V2 Pro (2023), the BlackShark V3 X HyperSpeed and the Barracuda X.
+the upstream C sources** — so all 284 USB devices OpenRazer knows about behave the same way here as they
+do on Linux. On top of those come the Pro Type Ultra, the Basilisk V4 Pro, the BlackWidow V4
+Low-profile HyperSpeed and the Huntsman V3 Pro Tenkeyless 8KHz from upstream pull requests still in
+review, a Bluetooth headset upstream cannot reach at all, and headsets with protocols of their own:
+the Kraken V3, the Barracuda X and the BlackShark V2 HyperSpeed, V2 Pro (2023), V3, V3 Pro and V3 X
+HyperSpeed.
 
 <p align="center"><img src="docs/images/studio-lighting.png" alt="OpenRazer Studio: a BlackWidow keyboard drawn from its own product photo, lit key by key in layers" width="860"></p>
 
@@ -191,17 +193,19 @@ bindings apply to the side buttons of every mouse.
 The bindings, a keyboard's macro keys' as well, belong to the profile in use: switching profiles
 switches them, and a new profile starts with none.
 
-The **Basilisk V3**, the **Viper Ultimate** and the **Viper V4 Pro** keep their buttons in their own memory, so on them
-the *Buttons* tab also shows the profiles stored on the mouse (the Viper Ultimate and Viper V4 Pro have just the one), what every button does on the normal and the Hypershift layer,
-and the macros Synapse saved there. A button changed here is written into the mouse and works on
+The **Basilisk V3**, the **Basilisk V4 Pro**, the **Viper Ultimate** and the **Viper V4 Pro** keep
+their buttons in their own memory, so on them the *Buttons* tab also shows the profiles stored on the
+mouse (the two Vipers have just the one), what every button does on the normal and the Hypershift
+layer, and the macros Synapse saved there. A button changed here is written into the mouse and works on
 any computer with nothing running; a profile's buttons can be backed up to a file and restored.
 On the Viper Ultimate this is the only way to tell its right-hand side buttons from the left-hand
-ones.
+ones. On the Basilisk V4 Pro all 14 buttons can be rebound, the thumb trigger and the front side
+button included; that has been tested on the emulator only so far, so back the profile up first.
 
 On the **Viper V4 Pro**, *Performance* also has the sensor's rotation, lift-off and landing
 distances and its dynamic sensitivity (classic, natural or jump); on its wireless receiver,
 what each of the three indicator LEDs shows and the radio link quality. DPI can be set one at a
-time on it, not only in steps of 50.
+time on it, not only in steps of 50. The DeathAdder V4 Pro's receiver has the same three LEDs.
 
 Other mice may have the same memory. `openrazer-win buttons` reads what one keeps there, and
 never writes, so that support for it can be checked before anything is changed on it.
@@ -315,7 +319,7 @@ both, and [vote for the one to keep](https://github.com/Ar4ikov/openrazer-win/di
 
 Each device is drawn from **its own product photo**: Studio traces the photo into a line drawing,
 fits the key layout onto the keycaps in it, and finds the logo and wheel where the photo shows them
-lit — so every one of the 297 devices gets a drawing of itself, not a generic shape, and the lights
+lit — so every one of the 309 devices gets a drawing of itself, not a generic shape, and the lights
 glow where they really are. Without a photo (offline, say) it draws one.
 
 <p align="center"><img src="docs/images/studio-home.png" alt="Studio's home page: each device drawn in its own light, with quick settings" width="820"></p>
@@ -497,18 +501,23 @@ to have a backlight it does not have.
 | Category | Devices |
 |---|---:|
 | Mice | 123 |
-| Keyboards & laptops | 122 |
-| Accessories (docks, stands, ARGB controllers) | 18 |
+| Keyboards & laptops | 125 |
+| Accessories (docks, stands, ARGB controllers) | 19 |
 | Headsets (Kraken protocol) | 8 |
+| Headsets (Kraken V3) | 1 |
 | Headsets (Bluetooth LE) | 1 |
 | Headsets (BlackShark V2 HyperSpeed) | 2 |
 | Headsets (BlackShark V2 Pro, 2023) | 1 |
+| Headsets (BlackShark V3, V3 Pro and their Xbox editions) | 6 |
 | Headsets (BlackShark V3 X HyperSpeed) | 4 |
-| Headsets (Barracuda X) | 1 |
+| Headsets (Barracuda X) | 2 |
 | Mousepads | 8 |
 | Keypads | 7 |
 | eGPU enclosures | 2 |
-| **Total** | **297** |
+| **Total** | **309** |
+
+A mouse paired to the first slot of a **Mouse Dock Pro** is listed as a device of its own, marked
+*(Docked)*, for as long as the dock hears it.
 
 The **DeathAdder 3.5G** and its Black edition need a driver first. They take their settings
 through a USB request that Windows' own driver will not send, so `openrazer-win driver install`
@@ -517,7 +526,7 @@ a UAC prompt. It downloads libusb-win32 1.4.0.2 from its GitHub release, checks 
 a pinned hash, and filters these two mice only; the mouse keeps working as a mouse.
 `openrazer-win driver remove` takes it off again.
 
-177 devices have addressable matrices and 101 report battery level. The full searchable list is
+181 devices have addressable matrices and 108 report battery level. The full searchable list is
 [on the documentation site](https://ar4ikov.github.io/openrazer-win/#devices), or run
 `openrazer-win supported`.
 
@@ -627,10 +636,10 @@ openrazer-win headset sleep 30         # minutes before it turns itself off
 Studio shows the same under *Sound* and *Power*. In Python, `device.audio` reads it all and
 `device.set_equalizer_preset('game')` and its neighbours change it.
 
-On firmware v1.6.11.0 the headset plays sidetone only while its USB microphone capture stream is
-open. On Windows the daemon keeps a quiet, local recording from the headset's own microphone open
-while sidetone is on and stops it when sidetone goes off; nothing is saved, and sidetone falls
-back to just the headset registers if the microphone is disabled in Windows Sound settings.
+On firmware v1.6.11.0 the headset plays sidetone only while its microphone is open. So while
+sidetone is on, the daemon keeps the headset's own microphone open, and Windows shows its microphone
+indicator; nothing is recorded or saved. If the microphone is disabled in Windows' Sound settings,
+sidetone may stay silent, and the daemon's log says so.
 Upstream pull request
 [openrazer/openrazer#3047](https://github.com/openrazer/openrazer/pull/3047) found the same
 requirement on Linux. Whether the headset is switched on is read from the receiver's link
@@ -681,6 +690,30 @@ here owns the headset: if yours misbehaves, `openrazer-win doctor` lists what Wi
 It has no way of staying on: the shortest its sleep timer takes is five minutes, and the longest
 1092.
 
+### BlackShark V3, V3 Pro and their Xbox editions
+
+The V3 Pro is `1532:0577` on its receiver and `1532:0576` on its cable, the V3 `1532:057A`, the V3
+Pro for Xbox `1532:0A55` and `1532:0A4E`, and the V3 for Xbox `1532:0A58`. All of them show their
+battery and where their mute button stands. The same command sets the rest:
+
+```bash
+openrazer-win headset                  # battery, microphone, sidetone, equalizer ...
+openrazer-win headset sidetone 8       # level 0-15
+openrazer-win headset eq game          # default, game, movie, music or esports; custom on the Pros
+openrazer-win headset eq -3,0,0,0,0,0,0,2,3,3   # the Pros' custom curve, -6 to 6 dB
+openrazer-win headset led battery      # what the V3 Pro's receiver shows: link, battery or warning
+openrazer-win headset sleep 30         # minutes before it turns itself off
+```
+
+The custom curve is kept in the headset's first user slot and replaces what was there. On the Xbox
+edition of the V3 Pro the equalizer may be audible only in stereo mode, not THX. Nothing is sent to
+the V3 for Xbox but questions, until one of its owners confirms that it answers them.
+
+Upstream has no driver for these. The protocol comes from a capture in
+[#39](https://github.com/Ar4ikov/openrazer-win/issues/39) and from open-source projects tested on
+these headsets; here it has only been run against an emulator.
+`openrazer-win headset trace` prints the last requests and answers, for a report.
+
 ### Barracuda X (2022)
 
 `1532:0552`, its USB-C receiver. It keeps the same settings in the same registers as the BlackShark
@@ -700,10 +733,16 @@ The bands are steps of the headset's own rather than decibels. Sidetone, the Blu
 and switching between paired devices are left alone, as is pairing.
 
 Upstream has no driver for it. This follows [leag/razer-barracuda](https://github.com/leag/razer-barracuda)
-(MIT), which worked the protocol out on the headset. Here it has only been run against an emulator,
-since nobody here owns one.
+(MIT), which worked the protocol out on the headset.
 
-Its receiver can stop answering altogether while the sound goes on working; one did after hours
+The headset also came with another receiver, `1532:0550`, which has the same settings and packs its
+messages differently. Studio reads it at most once a minute, because one user of another program
+had the sound go mute when it was asked more often; `openrazer-win battery` and
+`openrazer-win headset` ask it right away. This follows
+[nightdevx/barracuda-x-battery](https://github.com/nightdevx/barracuda-x-battery) and other projects
+tested on that receiver; here it has only been run against an emulator.
+
+The receiver can stop answering altogether while the sound goes on working; one did after hours
 with the headset switched off. Studio then says so instead of showing the headset as off, the
 daemon's log has a warning, and unplugging the receiver and plugging it back in brings it back.
 
@@ -712,6 +751,11 @@ report, they expose the lighting controller's RAM, so colours are written to fix
 one-byte selector picks the effect. Reading state back from a Kraken is not supported -- the kernel
 collects that from unsolicited HID input reports -- so the daemon serves those values from its
 persistence file, as upstream's daemon does for devices that cannot report.
+
+The **Kraken V3** (`1532:0549`) speaks a protocol of its own. It has static, spectrum and breathing
+effects and brightness, which the daemon sends again on start and after sleep. The commands come
+from [openrazer/openrazer#2999](https://github.com/openrazer/openrazer/pull/2999); nobody has
+confirmed them on the headset under Windows yet.
 
 ## Troubleshooting
 
@@ -749,7 +793,7 @@ pip install -e ".[dev]"
 
 pytest                              # no hardware needed
 ruff check .
-python tools/simulate_devices.py    # every capability of all 296 USB devices
+python tools/simulate_devices.py    # every capability of all 308 USB devices
 ```
 
 OpenRazer Studio and its installer are a Rust workspace in `studio/` — `core` (the daemon's

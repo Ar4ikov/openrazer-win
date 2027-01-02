@@ -10,7 +10,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/downloads/)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-green)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/openrazer-win)](https://pypi.org/project/openrazer-win/)
-[![Devices: 297](https://img.shields.io/badge/devices-297-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
+[![Devices: 309](https://img.shields.io/badge/devices-309-orange)](https://ar4ikov.github.io/openrazer-win/#devices)
 
 [文档](https://ar4ikov.github.io/openrazer-win/) ·
 [支持的设备](https://ar4ikov.github.io/openrazer-win/#devices) ·
@@ -29,10 +29,10 @@
 
 这是一次完整移植。协议层移入用户空间，运行在 Windows HID 类驱动之上，
 D-Bus 被替换为回环 JSON-RPC 后台服务，**每一处设备特殊行为都直接从上游 C 源码转译而来**——
-因此 OpenRazer 已知的全部 282 个 USB 设备在这里的表现与 Linux 上一致，
-此外还有仍在上游拉取请求审查中的 Pro Type Ultra 和 Basilisk V4 Pro、
-上游完全无法触及的一款蓝牙耳机，以及 BlackShark V2 HyperSpeed、BlackShark V2 Pro（2023）、
-BlackShark V3 X HyperSpeed 和 Barracuda X。
+因此 OpenRazer 已知的全部 284 个 USB 设备在这里的表现与 Linux 上一致，
+此外还有仍在上游拉取请求审查中的 Pro Type Ultra、Basilisk V4 Pro、BlackWidow V4 Low-profile HyperSpeed
+和 Huntsman V3 Pro Tenkeyless 8KHz，上游完全无法触及的一款蓝牙耳机，以及使用各自协议的耳机：
+Kraken V3、Barracuda X，还有 BlackShark V2 HyperSpeed、V2 Pro（2023）、V3、V3 Pro 和 V3 X HyperSpeed。
 
 <p align="center"><img src="docs/images/studio-lighting.png" alt="OpenRazer Studio：一把 BlackWidow 键盘，依据它自己的产品照片绘制，按图层逐键点亮" width="860"></p>
 
@@ -190,14 +190,16 @@ Razer 的大多数鼠标都没有设置按键功能的命令；Synapse 也是在
 按键绑定（包括键盘宏按键的绑定）属于当前使用的配置文件：切换配置文件时绑定也随之切换，
 新建的配置文件没有任何绑定。
 
-**Basilisk V3**、**Viper Ultimate** 和 **Viper V4 Pro** 确实把按键保存在自己的内存里，
-因此在它们上面，*鼠标按键*页还会显示存于鼠标中的配置文件（Viper Ultimate 和 Viper V4 Pro 只有一个）、
+**Basilisk V3**、**Basilisk V4 Pro**、**Viper Ultimate** 和 **Viper V4 Pro** 确实把按键保存在自己的内存里，
+因此在它们上面，*鼠标按键*页还会显示存于鼠标中的配置文件（两款 Viper 只有一个）、
 每个按键在普通层和 Hypershift 层上的功能，以及 Synapse 保存在那里的宏。在这里改的按键会写入鼠标，
 在任何电脑上无需运行任何程序即可生效；配置文件的按键可以备份到文件并恢复。
+Basilisk V4 Pro 的全部 14 个按键都可以重新绑定，包括拇指扳机键和前侧键；目前只在模拟器上测试过，
+请先备份配置文件。
 
 **Viper V4 Pro** 的*性能*页还提供传感器的旋转、抬起与落下距离，以及动态灵敏度（经典、自然或跳跃）；
 在它的无线接收器上，还能看到三颗指示灯各自显示什么以及无线连接质量。它的 DPI 可以按 1 为单位设置，
-而不只是 50 的倍数。
+而不只是 50 的倍数。DeathAdder V4 Pro 的接收器也有同样的三颗指示灯。
 
 ### Python
 
@@ -306,7 +308,7 @@ DeviceManager(direct=True)
 
 每个设备都按**它自己的产品照片**绘制：Studio 把照片描成线稿，
 将按键布局贴合到图中的键帽上，并按照片中点亮的位置找出标志和滚轮——
-因此 297 个设备中的每一个得到的都是它自己的图，而不是通用形状，
+因此 309 个设备中的每一个得到的都是它自己的图，而不是通用形状，
 灯光也在真实的位置上发光。没有照片时（比如离线）它会自行画一张。
 
 <p align="center"><img src="docs/images/studio-home.png" alt="Studio 的主页：每个设备用自身灯光绘制，并带有快捷设置" width="820"></p>
@@ -451,25 +453,30 @@ Windows 把每个接口暴露为独立的 HID 集合，因此移植版会打开�
 | 类别 | 设备 |
 |---|---:|
 | 鼠标 | 123 |
-| 键盘与笔记本 | 122 |
-| 配件（扩展坞、支架、ARGB 控制器） | 18 |
+| 键盘与笔记本 | 125 |
+| 配件（扩展坞、支架、ARGB 控制器） | 19 |
 | 耳机（Kraken 协议） | 8 |
+| 耳机（Kraken V3） | 1 |
 | 耳机（Bluetooth LE） | 1 |
 | 耳机（BlackShark V2 HyperSpeed） | 2 |
 | 耳机（BlackShark V2 Pro，2023） | 1 |
+| 耳机（BlackShark V3、V3 Pro 及其 Xbox 版） | 6 |
 | 耳机（BlackShark V3 X HyperSpeed） | 4 |
-| 耳机（Barracuda X） | 1 |
+| 耳机（Barracuda X） | 2 |
 | 鼠标垫 | 8 |
 | 键区 | 7 |
 | eGPU 外接显卡坞 | 2 |
-| **总计** | **297** |
+| **总计** | **309** |
+
+与 **Mouse Dock Pro** 第一个槽位配对的鼠标会作为单独的设备列出，并标有 *(Docked)*，
+只要扩展坞还能与它通信。
 
 **DeathAdder 3.5G** 及其 Black 版本需要先安装驱动程序：它们通过 Windows 自带驱动不会发送的 USB
 请求接收设置。`openrazer-win driver install`（或 Studio 主页上的“安装驱动程序”）会在 UAC 确认后为它们
 安装 libusb-win32 过滤驱动：从 GitHub 下载 libusb-win32 1.4.0.2，按预先固定的哈希校验每个文件，
 并且只作用于这两款鼠标，鼠标仍可正常使用。`openrazer-win driver remove` 可将其移除。
 
-其中 177 个具有可寻址矩阵，101 个可报告电量。完整的可搜索列表在
+其中 181 个具有可寻址矩阵，108 个可报告电量。完整的可搜索列表在
 [文档站点](https://ar4ikov.github.io/openrazer-win/#devices)，或运行
 `openrazer-win supported`。
 
@@ -579,9 +586,9 @@ openrazer-win headset sleep 30         # 多少分钟后自动关闭
 Studio 在*声音*和*电源*下显示同样的内容。在 Python 中，`device.audio` 读取
 全部信息，`device.set_equalizer_preset('game')` 及其同类方法用于修改。
 
-在固件 v1.6.11.0 上，只有当耳机的 USB 麦克风采集流处于打开状态时，侧音才会出声。在 Windows 上，
-后台服务在侧音开启期间会保持从耳机自身麦克风进行的静默本地采集流，并在关闭侧音时停止；不会保存
-任何内容。如果 Windows 声音设置里禁用了这副耳机麦克风，侧音则会退回为只写耳机寄存器。上游
+在固件 v1.6.11.0 上，只有当耳机的麦克风处于打开状态时，侧音才会出声。因此在侧音开启期间，
+后台服务会让耳机自己的麦克风保持打开，Windows 也会显示麦克风指示；不会录制或保存任何内容。
+如果在 Windows 声音设置里禁用了这个麦克风，侧音可能没有声音，后台服务会在日志中说明。上游
 [openrazer/openrazer#3047](https://github.com/openrazer/openrazer/pull/3047) 在 Linux 上发现了同样的
 需求。耳机是否开着现在直接读接收器的连接状态寄存器（`0x20`），没有该寄存器的固件则退回向耳机本身询问。
 
@@ -630,6 +637,29 @@ openrazer-win headset sleep 30         # 多少分钟后自动关闭
 它没有办法保持常开：它的睡眠定时最短五分钟，
 最长 1092。
 
+### BlackShark V3、V3 Pro 及其 Xbox 版
+
+V3 Pro 在接收器上是 `1532:0577`，在线上是 `1532:0576`；V3 是 `1532:057A`；Xbox 版 V3 Pro 是
+`1532:0A55` 和 `1532:0A4E`；Xbox 版 V3 是 `1532:0A58`。它们都会显示电量和静音键的状态。
+其余设置使用同样的命令：
+
+```bash
+openrazer-win headset                  # 电量、麦克风、侧音、均衡器……
+openrazer-win headset sidetone 8       # 级别 0-15
+openrazer-win headset eq game          # default、game、movie、music 或 esports；V3 Pro 还有 custom
+openrazer-win headset eq -3,0,0,0,0,0,0,2,3,3   # V3 Pro 的自定义曲线，-6 到 6 dB
+openrazer-win headset led battery      # V3 Pro 接收器显示的内容：link、battery 或 warning
+openrazer-win headset sleep 30         # 多少分钟后自动关闭
+```
+
+自定义曲线保存在耳机的第一个用户槽位中，会替换那里原有的内容。在 Xbox 版 V3 Pro 上，
+均衡器可能只在立体声模式下能听到，在 THX 下听不到。对 Xbox 版 V3，在有用户确认它会应答之前，
+后台服务只读取，不写入。
+
+上游没有它们的驱动。协议来自 [#39](https://github.com/Ar4ikov/openrazer-win/issues/39) 中的抓包，
+以及在这些耳机上测试过的开源项目；在这里它只在模拟器上运行过。
+`openrazer-win headset trace` 会打印最近的请求和应答，便于反馈问题。
+
 ### Barracuda X（2022）
 
 `1532:0552`，它的 USB-C 接收器。它把相同的设置保存在与 BlackShark V2 HyperSpeed
@@ -649,10 +679,15 @@ openrazer-win headset sleep 30         # 0（永不）、5、15、30、45 或 60
 设备之间切换都保持原样，配对也是如此。
 
 上游没有它的驱动。这里遵循 [leag/razer-barracuda](https://github.com/leag/razer-barracuda)（MIT），
-其作者在耳机上破解了协议。在这里它只在模拟器上运行过，
-因为这里没有人拥有一个。
+其作者在耳机上破解了协议。
 
-它的接收器可能会完全停止响应，而声音照常工作；曾有用户在耳机关闭数小时后遇到这种情况。
+这款耳机还有另一种接收器 `1532:0550`，设置相同，但消息的封装方式不同。Studio 最多每分钟读取它一次，
+因为另一款程序的一位用户在更频繁的查询下遇到过声音消失；`openrazer-win battery` 和
+`openrazer-win headset` 会立即查询。这里遵循
+[nightdevx/barracuda-x-battery](https://github.com/nightdevx/barracuda-x-battery)
+以及其他在该接收器上测试过的项目；在这里它只在模拟器上运行过。
+
+接收器可能会完全停止响应，而声音照常工作；曾有用户在耳机关闭数小时后遇到这种情况。
 此时 Studio 会直接说明，而不是显示耳机已关闭，后台服务的日志中会有一条警告，
 拔下接收器再插回即可恢复。
 
@@ -661,6 +696,11 @@ Kraken 系列耳机也通过自己的协议得到支持：它们不使用 90 字
 由一个单字节的选择器挑选灯效。从 Kraken 读回状态不受支持——
 内核是从未经请求的 HID 输入报告收集这些的——因此后台服务从其持久化文件中
 提供这些值，正如上游后台服务对无法报告状态的设备所做的那样。
+
+**Kraken V3**（`1532:0549`）使用自己的协议。它有静态、光谱和呼吸灯效以及亮度，
+后台服务会在启动时和睡眠之后重新发送。命令来自
+[openrazer/openrazer#2999](https://github.com/openrazer/openrazer/pull/2999)；
+目前还没有人在 Windows 下的实机上确认过。
 
 ## 故障排查
 
@@ -697,7 +737,7 @@ pip install -e ".[dev]"
 
 pytest                              # 无需硬件
 ruff check .
-python tools/simulate_devices.py    # 全部 296 个 USB 设备的每一项能力
+python tools/simulate_devices.py    # 全部 308 个 USB 设备的每一项能力
 ```
 
 OpenRazer Studio 及其安装程序是 `studio/` 下的一个 Rust 工作区——

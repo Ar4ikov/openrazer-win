@@ -8,36 +8,113 @@ uses [semantic versioning](https://semver.org/).
 
 ### Added
 
-- **BlackShark V2 HyperSpeed: accurate link state and audible sidetone on
-  firmware v1.6.11.0.** Whether the headset is on now comes from the receiver's
-  link register (`0x20`), so an off headset is shown as switched off at once;
-  firmware without the register falls back to asking the headset. While
-  sidetone is on, the daemon keeps a quiet, local capture from the headset's
-  microphone open on Windows (nothing is saved) and rewrites the level when it
-  starts, clearing the startup static: upstream pull request
+- **BlackShark V3, V3 Pro and their Xbox editions.** Battery, charging and the
+  state of the mute button for the V3 Pro (`1532:0577` on its receiver,
+  `1532:0576` on its cable), the V3 (`1532:057A`), the V3 Pro for Xbox
+  (`1532:0A55`, `1532:0A4E`) and the V3 for Xbox (`1532:0A58`). All but the last
+  also have sidetone, the sleep timer and the equalizer presets; the V3 Pros
+  have a custom ten-band curve and, on the receiver, a choice of what its light
+  shows. The custom curve is kept in the headset's first user slot and replaces
+  what was there. The V3 for Xbox is only read from until somebody confirms
+  that it answers. On the Xbox edition of the V3 Pro the equalizer may be
+  audible only in stereo mode. Tested on the emulator only: the protocol comes
+  from a capture in an issue and from open-source projects tested on these
+  headsets ([#39](https://github.com/Ar4ikov/openrazer-win/issues/39),
+  [#68](https://github.com/Ar4ikov/openrazer-win/issues/68),
+  [#72](https://github.com/Ar4ikov/openrazer-win/issues/72)).
+- **Barracuda X (2022) on its other receiver, `1532:0550`.** Battery and
+  charging cable, equalizer presets and your own curve, do not disturb and the
+  sleep timer, in Studio and with `openrazer-win headset`. It is the same
+  headset as on `1532:0552`, but this receiver packs its messages differently.
+  The headset is asked at most once a minute, because one user of another
+  program had the sound go mute when it was asked more often; what you set goes
+  through at once. The protocol follows
+  [nightdevx/barracuda-x-battery](https://github.com/nightdevx/barracuda-x-battery)
+  and other projects tested on this receiver; here it has only been run on the
+  emulator ([#78](https://github.com/Ar4ikov/openrazer-win/issues/78)).
+- **Kraken V3 (`1532:0549`).** Its light can be set: static colour, spectrum,
+  breathing in one, two or random colours, off, and brightness. The daemon sends
+  the lighting again on start and after sleep, as the headset is taken to forget
+  it without power. The commands come from upstream pull request
+  [openrazer/openrazer#2999](https://github.com/openrazer/openrazer/pull/2999),
+  whose author tried them on this headset; here it was tested on the emulator
+  only ([#77](https://github.com/Ar4ikov/openrazer-win/issues/77)).
+- **Four keyboards.** The BlackWidow V4 Low-profile HyperSpeed (full size), on
+  its 2.4 GHz receiver or a USB data cable: lighting, brightness, game mode,
+  polling rate (125–1000 Hz), battery and charging, checked by a contributor on
+  the receiver ([#69](https://github.com/Ar4ikov/openrazer-win/issues/69)). The
+  Huntsman V3 Pro Tenkeyless 8KHz (`1532:02D0`), from an upstream pull request
+  still in review ([#67](https://github.com/Ar4ikov/openrazer-win/issues/67),
+  [#71](https://github.com/Ar4ikov/openrazer-win/issues/71)). The Huntsman V3
+  Pro Low-profile Tenkeyless 8KHz (`1532:02E6`), taken to work like that one:
+  nobody has confirmed it yet
+  ([#66](https://github.com/Ar4ikov/openrazer-win/issues/66)). And the Reclusa X
+  Mini 65%, from upstream. The last three were tested on the emulator only.
+- **Mouse Dock V2 Pro.** Its lighting, as upstream now has it; tested on the
+  emulator only ([#73](https://github.com/Ar4ikov/openrazer-win/issues/73),
+  [#74](https://github.com/Ar4ikov/openrazer-win/issues/74)).
+- **A mouse that is connected through a Mouse Dock Pro** now appears as a device
+  of its own, marked **(Docked)**, with its battery, DPI and lighting. It goes
+  away when the dock loses the link and comes back when the mouse reconnects.
+  Only the dock's first pairing slot is read. Checked by a contributor with a
+  Basilisk V3 Pro ([#79](https://github.com/Ar4ikov/openrazer-win/issues/79),
+  [#45](https://github.com/Ar4ikov/openrazer-win/issues/45)).
+- **Basilisk V4 Pro: every button can be rebound in the mouse's own memory.**
+  All 14 buttons, the thumb trigger and the front side button included, on both
+  layers, on the cable and the receiver. Backups now keep the wheel tilt's
+  repeat rate, a late or busy reply from a wireless mouse is asked again, and
+  Studio says why the buttons could not be read and offers to try again. Tested
+  on the emulator only; the button ids and commands come from two projects that
+  checked them on real mice. Back up a profile before changing it
+  ([discussion #75](https://github.com/Ar4ikov/openrazer-win/discussions/75)).
+- **Viper V4 Pro: sensor settings, dynamic sensitivity and receiver lights.**
+  The *Performance* tab has the sensor's rotation, lift-off and landing
+  distances and its dynamic sensitivity (classic, natural or jump); DPI can be
+  set one at a time rather than in steps of 50; its eight buttons and single
+  onboard profile are on the *Buttons* tab; and its receiver shows what each of
+  the three lights displays and the quality of the radio link. The DeathAdder V4
+  Pro's receiver has the same light settings now. A contributor read these from
+  a Viper V4 Pro; changing them was tested on the emulator only.
+
+### Changed
+
+- **The DPI and profile hint on screen no longer takes the keyboard from a
+  game.** It was an ordinary window, which Windows made the active one at every
+  press of the DPI button, with a white flash before it was drawn. It is drawn
+  anew: it never becomes active, lets clicks through, slides in and out, and
+  comes up as the mouse reports the change instead of up to 200 ms later. A
+  sensitivity clutch's hint stays while the clutch is held and shows the DPI it
+  goes back to. The DPI and the onboard profile share one hint, with the
+  profile's name, and *Settings › Experimental* has a choice of where on the
+  screen it goes. A Basilisk V3 and a Basilisk V3 X HyperSpeed are known to
+  report their DPI button; it is still off by default. A game in exclusive full screen
+  covers it ([#60](https://github.com/Ar4ikov/openrazer-win/issues/60)).
+- **The device data is from OpenRazer `d2ef627`.** Besides the devices above it
+  brings the BlackWidow V4 X's media keys on Fn and both wave directions on the
+  BlackWidow Elite.
+
+### Fixed
+
+- **BlackShark V2 HyperSpeed: sidetone can be heard on firmware v1.6.11.0, and
+  a headset that is off shows as off at once.** On that firmware the headset
+  plays sidetone only while its microphone is open, as upstream pull request
   [openrazer/openrazer#3047](https://github.com/openrazer/openrazer/pull/3047)
-  found the headset plays sidetone on this firmware only while that stream
-  runs. Tested on the emulator for the registers and order; the sound itself
-  needs a listen on the headset.
-- A supported mouse connected through the first pairing slot of a Mouse Dock Pro
-  now appears as a separate device marked **(Docked)**. It disappears when the
-  dock loses the wireless link and returns when the mouse reconnects (issue #79).
-- **Viper V4 Pro: sensor settings, dynamic sensitivity and receiver lights.** On
-  Studio's *Performance* tab it now has the sensor's rotation (with a switch
-  to turn it off), lift-off and landing distances and its dynamic sensitivity
-  (classic, natural or jump); DPI
-  can be set one at a time rather than only in steps of 50; its eight buttons
-  and single onboard profile appear on the *Buttons* tab; and its wireless
-  receiver shows what each of the three indicator LEDs displays and the radio
-  link quality. The receiver LED commands are upstream's (already used for the
-  DeathAdder V4 Pro), extended to the Viper V4 Pro by a local upstream patch;
-  the sensor and dynamic sensitivity commands are from rztray's protocol notes,
-  checked on a Viper V4 Pro. Tested on the emulator and with read-only register
-  probes on the mouse.
-- **Razer BlackWidow V4 Low-profile HyperSpeed** (full size, issue #69).
-  Use the 2.4 GHz receiver or a USB data cable to control lighting, brightness,
-  game mode and polling rate (125–1000 Hz), and check battery and charging status.
-  The keyboard keeps control of its Fn keys and volume roller.
+  found. While sidetone is on, the daemon now keeps the headset's microphone
+  open, so Windows shows its microphone indicator; nothing is recorded or saved.
+  Whether the headset is on comes from the receiver's link register, which a
+  contributor read on the headset. The sound itself still needs a listen
+  ([#5](https://github.com/Ar4ikov/openrazer-win/issues/5),
+  [#7](https://github.com/Ar4ikov/openrazer-win/issues/7)).
+- **The low-battery warning no longer takes the keyboard from the program you
+  are in.** It is drawn the same way as the hint above.
+- **Huntsman V3 Pro TKL: lighting reaches the onboard profile in use**, and its
+  brightness can be read. Studio no longer draws a number pad on it or on the
+  Huntsman V3 HE Magnetic.
+- **Sensor rotation stays on when it is switched on at 0°**, so the slider under
+  it can be reached (Basilisk V4 Pro and Viper V4 Pro).
+- **`openrazer-win headset eq -3,0,…` works as the help says.** A curve that
+  began with a negative number was taken for an option. `headset sidetone 0` now
+  leaves sidetone off instead of switching it back on.
 
 ## [1.8.0] - 2026-12-10
 
